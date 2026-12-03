@@ -15,7 +15,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SIBLINGS = {
     "co_demo_world": ("co_demo_prefs", "co_faker"),
-    "open_epub": ("open_epub_engine",),
 }
 COUI_DEPENDENCIES = {
     "co_golden_gallery": ("coui_web",),

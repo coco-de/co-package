@@ -2,26 +2,16 @@
 
 [![pub package](https://img.shields.io/pub/v/open_epub_engine.svg)](https://pub.dev/packages/open_epub_engine)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/coco-de/open-epub/actions/workflows/ci.yaml/badge.svg)](https://github.com/coco-de/open-epub/actions/workflows/ci.yaml)
+[![CI](https://github.com/coco-de/co-package/actions/workflows/ci.yml/badge.svg)](https://github.com/coco-de/co-package/actions/workflows/ci.yml)
 
 Pure-Dart **EPUB 2 / EPUB 3** engine: OPF / NCX / nav / SMIL parsers, an
 immutable object model, an EPUB **CFI** locator, **Media Overlay (SMIL)**
 parsing, and a **full-text search** index — with **no Flutter dependency**.
 
-It is the parsing layer behind [`open_epub`](https://pub.dev/packages/open_epub),
-the Flutter reader widget, extracted so it can run headless. It replaces
-`epubx` / `epub_view` and adapts the CFI subsystem from
+Use the engine for headless EPUB parsing, CFI locators, media overlays, and
+search in command-line tools, servers, and applications with their own reader
+UI. It adapts the CFI subsystem from
 [`epub_pro`](https://pub.dev/packages/epub_pro) (BSD-3 / MIT, ADR-010).
-
-## Do you need this package?
-
-> **Most apps should depend on [`open_epub`](https://pub.dev/packages/open_epub)**
-> (the Flutter reader widget) instead — it re-exports this engine and adds
-> rendering, gestures, text selection, and highlights.
->
-> Depend on `open_epub_engine` **directly** only for **headless** use — CLIs,
-> servers, batch/indexing jobs, tests — where you need EPUB parsing, CFI, SMIL,
-> or search **without** a UI. This package pulls in **no Flutter**.
 
 ## Features
 
@@ -111,12 +101,10 @@ through `EpubBookSession.open()` and, when a type is needed, the domain contract
 `EpubRepository`. Test fixtures live in a separate barrel
 `package:open_epub_engine/testing.dart` (not part of the production surface).
 
-## Architecture (monorepo)
+## Architecture
 
-`open_epub_engine` is the pure-Dart layer of the `open_epub` monorepo. It keeps
-a Clean Architecture split; Flutter render/widget/controller code stays in
-`open_epub`, and the pure-Dart boundary is enforced by
-`test/architecture/no_flutter_import_test.dart`.
+The engine keeps a Clean Architecture split. The test at
+`test/architecture/no_flutter_import_test.dart` checks its pure-Dart boundary.
 
 ```
 open_epub_engine/
@@ -133,23 +121,9 @@ open_epub_engine/
 └── test/                       # dart test (schema · parser · codec · compat · domain · usecase · api · architecture)
 ```
 
-### Test topology
+### Tests
 
-- **engine** — `dart test` (pure Dart, fast): parsers, codec, domain, use cases,
-  API units.
-- **open_epub** — `flutter test`: widget, BDD, presentation.
-- CI (`.github/workflows/ci.yaml`) runs both jobs in parallel.
-
-## Relationship to open_epub
-
-| | `open_epub_engine` (this package) | [`open_epub`](https://pub.dev/packages/open_epub) |
-| --- | --- | --- |
-| Runtime | Pure Dart (VM / server / CLI) | Flutter |
-| Responsibility | Parse · model · CFI · SMIL · search | Render · gestures · selection · highlights |
-| Depend on it when | You need headless EPUB processing | You are building a reader UI |
-
-The reader re-exports the moved engine types, so its 1.0 public surface is
-unchanged.
+Run `dart test` for parser, codec, domain, use-case, API, and architecture coverage.
 
 ## License & attribution
 

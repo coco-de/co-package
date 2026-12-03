@@ -1,7 +1,7 @@
 # co-package
 
 Dart and Flutter packages from Cocode for testing, demo data, file storage,
-drawing, and reading EPUBs.
+and EPUB processing.
 
 [![CI](https://github.com/coco-de/co-package/actions/workflows/ci.yml/badge.svg)](https://github.com/coco-de/co-package/actions/workflows/ci.yml)
 
@@ -19,22 +19,6 @@ drawing, and reading EPUBs.
 | [`co_golden_gallery`](packages/co_golden_gallery/README.md) | Single-file HTML gallery for co_golden captures and golden PNG trees; images local, copied, or served from a bucket. |
 | [`co_storage`](packages/co_storage/README.md) | File storage for Dart servers — one `Disk` API over S3, R2, MinIO, local disk and memory (a [dox_storage](packages/co_storage/FORK.md) fork), plus signed direct uploads whose storage keys never leave the server. |
 | [`open_epub_engine`](packages/open_epub_engine/README.md) | Pure Dart EPUB 2/3 parser, object model, and CFI locator engine. |
-| [`open_epub`](packages/open_epub/README.md) | Customizable EPUB reader widget for Flutter (reflowable + fixed layout). |
-| [`open_board`](packages/open_board/README.md) | Flutter drawing & annotation widget (pen/lasso/text/image, multi-page, recording & replay). |
-| [`open_note`](packages/open_note/README.md) | Flutter handwriting note engine built from `open_board`: pens, layers, page templates, notebooks, outline and bookmarks, and study aids. |
-
-## Live examples
-
-The Flutter demos share the workspace-only [`co_example_ui`](packages/co_example_ui/README.md) package.
-
-The [Cocode playground](https://docs.cocode.im/co-package/) includes
-[Open Board](https://docs.cocode.im/co-package/open-board/) and
-[Open EPUB](https://docs.cocode.im/co-package/open-epub/). The examples share the
-latest pinned CoUI theme, responsive navigation, bundled multilingual fonts, and
-language/theme settings.
-
-See [build, verification and Pages deployment](tool/pages/README.md) for
-the hosted dependency build and verified prebuilt deployment workflow.
 
 ## Depending on these packages
 
@@ -117,6 +101,5 @@ shared instructions and generated graph format consistent.
 ## License
 
 The repository-level license is [BSD-3-Clause](LICENSE). Each package ships
-its own `LICENSE`. `co_bdd`, `open_board`, `open_epub`, and `open_epub_engine`
-use MIT. See [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for bundled assets and
-third-party code.
+its own `LICENSE`. `co_bdd` and `open_epub_engine` use MIT. See
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for bundled assets and third-party code.

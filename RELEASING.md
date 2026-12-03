@@ -9,9 +9,7 @@ python3 tool/pub_release.py co_faker
 ```
 
 This runs `dart pub publish --dry-run`. Each package folder has a README,
-changelog and license. The repository root and the full demo apps under
-`example/` are kept for development and GitHub Pages. The Flutter archives
-include standalone examples where the full demo relies on the monorepo.
+changelog and license. Package examples document the supported public APIs.
 
 Run `python3 tool/pub_release.py --check-all` to check every release entry and
 run the dry runs whose dependencies are on pub.dev. Pull request CI uses the
@@ -29,14 +27,11 @@ once their prerequisites appear on pub.dev.
 
 | Order | Packages | Prerequisites |
 | --- | --- | --- |
-| 1 | `co_arc`, `co_bdd`, `co_demo_prefs`, `co_faker`, `co_golden`, `co_site_metadata`, `co_storage`, `open_board`, `open_epub_engine`, `open_note` | Hosted dependencies already available |
-| 2 | `co_demo_world` | `co_demo_prefs ^1.0.1`, `co_faker ^0.13.1` |
-| 2 | `open_epub` | `open_epub_engine >=1.1.0 <1.2.0` |
+| 1 | `co_arc`, `co_bdd`, `co_demo_prefs`, `co_faker`, `co_golden`, `co_site_metadata`, `co_storage`, `open_epub_engine` | Hosted dependencies already available |
+| 2 | `co_demo_world` | `co_demo_prefs ^1.0.1`, `co_faker >=0.13.1 <0.15.0` |
 | 3 | `co_golden_gallery` | `coui_web ^0.192.0` |
 
-The Flutter examples resolve `co_example_ui` from the workspace. Its
-`publish_to: none` keeps it out of the release manifest. The gallery uses
-stable `coui_web` from pub.dev.
+The gallery uses stable `coui_web` from pub.dev.
 
 The terminal forks (`co_xterm2` and `co_xterm3`) are no longer part of this
 repository. Keep their Git tags `xterm2-v5.3.0+cocode.1` and
