@@ -56,11 +56,11 @@ class StrokePaintDelegate with SketchLinePainter implements PaintDelegate {
   }
 
   /// 펜 스트로크 렌더링 (압력 감지 두께 변화)
-  void drawPen(ui.Canvas canvas, Stroke stroke) {
+  void drawPen(ui.Canvas canvas, Stroke stroke, {bool useRawEndpoint = false}) {
     Paint paint = Paint()
       ..color = Color(stroke.color)
       ..style = .fill;
-    final path = getPathForStrokeOld(stroke);
+    final path = getPathForStrokeOld(stroke, useRawEndpoint: useRawEndpoint);
     if (path == null) {
       return;
     }
@@ -90,7 +90,11 @@ class StrokePaintDelegate with SketchLinePainter implements PaintDelegate {
   ///      재계산하지 않고 stroke.options.size를 그대로 사용. 따라서 기존
   ///      스트로크는 일반 펜처럼 줌과 함께 화면상 비례 스케일됨.
   ///   3) 스트로크 전 구간 균일 두께 (thinning 0 + simulatePressure false).
-  void drawFixedPen(ui.Canvas canvas, Stroke stroke) {
+  void drawFixedPen(
+    ui.Canvas canvas,
+    Stroke stroke, {
+    bool useRawEndpoint = false,
+  }) {
     // ℹ️ 여기의 열거 복사는 **의도적**이다 — 이 스트로크는 path 빌더에만 넘기고
     // 저장·병합되지 않으므로 필드가 빠져도 유실이 아니다. 반대로 `deepCopy` 로
     // 바꾸면 매 프레임 모든 스트로크의 points 를 깊은 복사하게 되어 렌더 경로에
@@ -122,7 +126,10 @@ class StrokePaintDelegate with SketchLinePainter implements PaintDelegate {
     Paint paint = Paint()
       ..color = Color(stroke.color)
       ..style = .fill;
-    final path = getPathForStrokeOld(adjustedStroke);
+    final path = getPathForStrokeOld(
+      adjustedStroke,
+      useRawEndpoint: useRawEndpoint,
+    );
     if (path == null) {
       return;
     }

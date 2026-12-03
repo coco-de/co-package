@@ -6,9 +6,13 @@ import 'package:open_board/src/core/utils/point_calculator.dart';
 import '../../data/model/protobuf/scribble.pb.dart';
 
 /// Get an array of points describing a polygon that surrounds the input [line].
-List<Point> getStroke(Stroke line) {
+List<Point> getStroke(Stroke line, {bool useRawEndpoint = false}) {
   return getStrokeOutlinePoints(
-    getStrokePoints(line.points, options: line.options),
+    getStrokePoints(
+      line.points,
+      options: line.options,
+      useRawEndpoint: useRawEndpoint,
+    ),
     options: line.options,
   );
 }
@@ -28,6 +32,7 @@ double getStrokeRadius(double size, double thinning, double p) {
 List<StrokePoint> getStrokePoints(
   List<Point> points, {
   required StrokeOptions options,
+  bool useRawEndpoint = false,
 }) {
   if (points.isEmpty) return [];
 
@@ -76,7 +81,8 @@ List<StrokePoint> getStrokePoints(
   bool hasReachedMinimumLength = false;
 
   for (var i = 1; i < pts.length; i++) {
-    if (options.isComplete && i == pts.length - 1) {
+    // Keep the visible tip at the latest input while streamlining the body.
+    if ((useRawEndpoint || options.isComplete) && i == pts.length - 1) {
       point = pts[i];
     } else {
       point = lerp(prev.point, pts[i], t);
@@ -343,8 +349,7 @@ List<Point> getStrokeOutlinePoints(
     // Start Cap
     // (pointsLength == 1 분기는 위에서 이미 처리되었으므로 두 번째 조건은
     // 사실상 false 이지만, perfect_freehand 원본 가독성을 위해 명시 유지.)
-    if (options.taperStart > 0 ||
-        (options.taperEnd > 0 && pointsLength == 1)) {
+    if (options.taperStart > 0 || (options.taperEnd > 0 && pointsLength == 1)) {
       // tapered start - 추가 cap 점을 그리지 않는다 (의도된 no-op)
       assert(true, 'tapered start: noop');
     } else if (options.capStart) {

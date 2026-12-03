@@ -31,8 +31,8 @@ mixin SketchLinePainter {
     return path;
   }
 
-  Path? getPathForStrokeOld(Stroke stroke) {
-    final outlinePoints = getStroke(stroke);
+  Path? getPathForStrokeOld(Stroke stroke, {bool useRawEndpoint = false}) {
+    final outlinePoints = getStroke(stroke, useRawEndpoint: useRawEndpoint);
     if (outlinePoints.isEmpty) {
       return null;
     } else if (outlinePoints.length < 2) {
