@@ -1,4 +1,5 @@
 import 'package:co_bdd/co_bdd.dart';
+import 'package:co_bdd/shared_steps.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,7 +39,7 @@ void main() {
     return WidgetTestDriver(tester);
   }
 
-  testWidgets('pops the route like the system back button', (tester) async {
+  testWidgets('the shared system back step pops the route', (tester) async {
     final driver = await pumpTwoRoutes(
       tester,
       secondBody: const Text('second'),
@@ -47,7 +48,7 @@ void main() {
     await driver.settle();
     expect(find.text('second'), findsOneWidget);
 
-    await driver.pressBack();
+    await iPressTheSystemBackButton(driver);
 
     expect(find.text('second'), findsNothing);
     expect(find.text('first'), findsOneWidget);
@@ -90,6 +91,13 @@ void main() {
     expect(delegate.popCalls, 1, reason: 'Router 의 popRoute 가 불려야 한다');
   });
 
+  test('the shared system back step rejects unsupported drivers', () async {
+    await expectLater(
+      iPressTheSystemBackButton(_DriverWithoutSystemBack()),
+      throwsUnsupportedError,
+    );
+  });
+
   testWidgets('ends without an error on the root route', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: Text('root')));
     final driver = WidgetTestDriver(tester);
@@ -98,6 +106,11 @@ void main() {
 
     expect(find.text('root'), findsOneWidget);
   });
+}
+
+class _DriverWithoutSystemBack extends TestDriver {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _AnyParser extends RouteInformationParser<Object> {
