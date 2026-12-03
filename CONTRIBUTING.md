@@ -28,5 +28,5 @@ delegate as deprecated. The analysis exceptions apply to those lines.
 ## Open a pull request
 
 Open a pull request with the package scope and verification results. Use a
-Conventional Commit title such as `fix(open_board): preserve drawing input`
+Conventional Commit title such as `fix(co_bdd): preserve step arguments`
 so release-please can build the changelog.

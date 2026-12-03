@@ -122,16 +122,9 @@ if [[ $storage_checked -eq 0 ]]; then
   errors+=("co_storage 의 포크 파일을 하나도 찾지 못했습니다(디렉터리 구조 변경?).")
 fi
 
-# open_note에 복제된 Open Board 코드와 에셋의 MIT 전문을 패키지에 보존한다.
-note_notice="packages/open_note/THIRD_PARTY_LICENSES"
-if [[ ! -f "$note_notice" ]] ||
-  ! cmp -s packages/open_board/LICENSE <(sed -n '/^MIT License$/,$p' "$note_notice"); then
-  errors+=("${note_notice}: 원본 Open Board MIT 라이선스 전문을 포함해야 합니다.")
-fi
-
 # 결과
 if [[ ${#errors[@]} -eq 0 ]]; then
-  echo "✓ license-check 통과 — 이식 코드 ${checked}개 attribution + 루트/엔진패키지 THIRD_PARTY_LICENSES + 엔진 LICENSE 고지 정상; co_storage 포크 ${storage_checked}개 헤더 + 고지 + LICENSE 정상; Open Board MIT 고지 정상."
+  echo "✓ license-check 통과 — 이식 코드 ${checked}개 attribution + 루트/엔진패키지 THIRD_PARTY_LICENSES + 엔진 LICENSE 고지 정상; co_storage 포크 ${storage_checked}개 헤더 + 고지 + LICENSE 정상."
   exit 0
 fi
 

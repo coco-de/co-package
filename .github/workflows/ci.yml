@@ -1,6 +1,6 @@
 name: CI
 
-# open_epub·open_board 가 Flutter 패키지라 pub workspace 해석(pub get)에 Flutter SDK 가 필요하다.
+# Flutter 패키지가 포함되어 있어 워크스페이스 해석에 Flutter SDK가 필요하다.
 # 순수 Dart 패키지(co_arc, co_faker)도 같은 워크스페이스로 함께 해석된다.
 
 on:

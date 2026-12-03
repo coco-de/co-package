@@ -9,7 +9,7 @@ body:
     id: package
     attributes:
       label: Package or workflow
-      placeholder: open_board, co_faker, or CI
+      placeholder: co_bdd, co_faker, or CI
     validations:
       required: true
   - type: input
