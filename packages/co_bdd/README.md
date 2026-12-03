@@ -189,12 +189,14 @@ together with the co_bdd ones you keep.
 | `I tap the {'key'} widget at index {'N'}` | `iTapTheWidgetAtIndex` (0-based) |
 | `I tap the {'text'} text` | `iTapTheText` |
 | `I long press the {'key'} widget` | `iLongPressTheWidget` |
+| `I press the system back button` | `iPressTheSystemBackButton` (widget tests and Android Patrol) |
 | `I enter {'value'} in the {'key'} widget` | `iEnterInTheWidget` |
 | `I clear the {'key'} widget` | `iClearTheWidget` |
 | `I scroll until the {'key'} widget is visible` | `iScrollUntilTheWidgetIsVisible` |
 | `I wait for {'N'} seconds` | `iWaitForSeconds` |
 | `the {'key'} widget should be displayed` / `should not be displayed` | `theWidgetShouldBeDisplayed` / `theWidgetShouldNotBeDisplayed` |
 | `the {'text'} text should be displayed` | `theTextShouldBeDisplayed` |
+| `the {'text'} text should not be displayed` | `theTextShouldNotBeDisplayed` (exact `find.text` match with default offstage handling) |
 | `I should see {'N'} {'key'} widgets` | `iShouldSeeWidgets` |
 | `the {'key'} widget should contain {'text'} text` | `theWidgetShouldContainText` |
 | `the {'key'} widget should be selected` / `should not be selected` | Semantics `isSelected` |
@@ -203,6 +205,11 @@ together with the co_bdd ones you keep.
 | `the current page should be {'N'}` | exact label of the `current_page_indicator` key |
 | `the {'panel'} widget should be anchored to {'anchor'}` | popover `bottomEnd` placement |
 | `the error message` / `loading indicator` / `success message` / `total count` `should be displayed`, `I confirm deletion`, `I tap the next page button` | fixed phrases on `CommonKeys` |
+
+Use the system back step with `@widget-only` when the Patrol suite includes
+platforms without a system back button. On Android, the step invokes the native
+back button. In widget tests, it dispatches Flutter's `popRoute` message. The
+step reports unsupported drivers or platforms as errors.
 
 Keep **domain** steps local: `Given` page mounts and mock state, composite
 actions, and steps whose name claims more than a key check (e.g. "the review

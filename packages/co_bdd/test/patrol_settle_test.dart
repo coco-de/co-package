@@ -16,6 +16,19 @@ void main() {
     ),
   );
 
+  testWidgets('theTextShouldNotBeDisplayed reads the Patrol widget tree', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Text('Draft saved')));
+    final patrol = driver(tester);
+
+    await theTextShouldNotBeDisplayed(patrol, 'Draft');
+    await expectLater(
+      theTextShouldNotBeDisplayed(patrol, 'Draft saved'),
+      throwsA(isA<TestFailure>()),
+    );
+  });
+
   testWidgets('existing settle keeps its five-second pump', (tester) async {
     await tester.pumpWidget(const SizedBox());
     final before = tester.binding.clock.now();

@@ -124,25 +124,35 @@ void main() {
 Feature: Default
   Scenario: Shared steps without a list
     When I tap the {'search_button'} widget
+    And I press the system back button
     Then the {'save_button'} widget should be enabled
     And the {'push_toggle'} toggle should be on
+    And the {'Draft saved'} text should not be displayed
     And I open the settings page
 """);
 
       await builder.build(step);
 
-      final code = step.outputs['test/src/bdd/race.widget_test.dart']!;
-      expect(code, contains(_sharedImport));
-      for (final name in [
-        'i_tap_the_widget',
-        'the_widget_should_be_enabled',
-        'the_toggle_should_be_on',
-      ]) {
-        expect(sharedStepFileNames, contains(name));
-        expect(code, isNot(contains("import 'step/$name.dart';")));
+      for (final target in ['widget', 'patrol']) {
+        final code = step.outputs['test/src/bdd/race.${target}_test.dart']!;
+        expect(code, contains(_sharedImport));
+        for (final name in [
+          'i_tap_the_widget',
+          'i_press_the_system_back_button',
+          'the_widget_should_be_enabled',
+          'the_toggle_should_be_on',
+          'the_text_should_not_be_displayed',
+        ]) {
+          expect(sharedStepFileNames, contains(name));
+          expect(code, isNot(contains("import 'step/$name.dart';")));
+        }
+        expect(code, contains('await iPressTheSystemBackButton(driver);'));
+        expect(
+          code,
+          contains("await theTextShouldNotBeDisplayed(driver, 'Draft saved');"),
+        );
+        expect(code, contains("import 'step/i_open_the_settings_page.dart';"));
       }
-      // 도메인 step 은 여전히 로컬이다.
-      expect(code, contains("import 'step/i_open_the_settings_page.dart';"));
     });
   });
 
