@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:open_board/src/core/utils/stroke_calculator.dart';
 import 'package:open_board/src/data/model/protobuf/scribble.pb.dart';
@@ -30,8 +31,8 @@ mixin SketchLinePainter {
     return path;
   }
 
-  Path? getPathForStrokeOld(Stroke stroke) {
-    final outlinePoints = getStroke(stroke);
+  Path? getPathForStrokeOld(Stroke stroke, {bool useRawEndpoint = false}) {
+    final outlinePoints = getStroke(stroke, useRawEndpoint: useRawEndpoint);
     if (outlinePoints.isEmpty) {
       return null;
     } else if (outlinePoints.length < 2) {

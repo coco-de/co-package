@@ -5,7 +5,6 @@
 #     web:
 #       uses: coco-de/co-package/.github/workflows/jaspr-ci.yml@<커밋 SHA>
 #       with:
-#         runs-on: '"arc-dart"'
 #         project-directory: 'apps/web'
 
 name: Jaspr CI
@@ -16,7 +15,7 @@ on:
       runs-on:
         description: 'runs-on 값 (JSON)'
         type: string
-        default: '"arc-dart"'
+        default: '"ubuntu-latest"'
       project-directory:
         description: 'Jaspr 프로젝트 경로'
         type: string
@@ -42,7 +41,7 @@ jobs:
       run:
         working-directory: ${{ inputs.project-directory }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: pub get
         run: dart pub get
@@ -62,7 +61,7 @@ jobs:
 
       - name: upload build
         if: inputs.upload-artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jaspr-build
           path: ${{ inputs.project-directory }}/build/jaspr

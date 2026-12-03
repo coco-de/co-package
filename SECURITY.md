@@ -11,12 +11,8 @@ repository (tags `<package>-v<version>`, see
 **Please do not report vulnerabilities in public issues, pull requests or
 discussions.**
 
-Report them privately to the repository administrators with GitHub's
-[private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately):
-open the **Security** tab of this repository and choose **Report a
-vulnerability**. If that option is not available, contact a repository
-administrator through a private channel and ask for a private way to share the
-details.
+Send the details to the maintainers using the
+[private vulnerability reporting form](https://github.com/coco-de/co-package/security/advisories/new).
 
 Please include:
 
@@ -30,10 +26,9 @@ before disclosing the issue publicly.
 
 ## Scope
 
-This policy covers the packages in this repository. Some packages contain code
-forked from upstream projects (`packages/xterm2`, `packages/xterm3`,
-`packages/co_storage`); if an issue originates in the upstream code, please also
-report it to the upstream project.
+This policy covers the packages in this repository. `packages/co_storage`
+contains code forked from an upstream project; if an issue originates in the
+upstream code, please also report it to the upstream project.
 
 ---
 
@@ -48,11 +43,8 @@ report it to the upstream project.
 
 **보안 취약점은 공개 이슈 · PR · 토론으로 알리지 마세요.**
 
-GitHub 의
-[비공개 보안 권고](https://docs.github.com/ko/code-security/how-tos/report-and-fix-vulnerabilities/report-privately)로
-저장소 관리자에게 비공개로 알려 주세요. 이 저장소의 **Security** 탭에서
-**Report a vulnerability** 를 선택합니다. 해당 메뉴가 보이지 않으면 저장소 관리자에게
-비공개 경로로 연락해 세부 내용을 전달할 방법을 요청해 주세요.
+[GitHub 비공개 취약점 신고 양식](https://github.com/coco-de/co-package/security/advisories/new)으로
+저장소 관리자에게 세부 내용을 전달해 주세요.
 
 신고에는 다음을 적어 주세요.
 
@@ -65,6 +57,6 @@ GitHub 의
 
 ## 범위
 
-이 정책은 이 저장소의 패키지에 적용됩니다. 일부 패키지(`packages/xterm2`,
-`packages/xterm3`, `packages/co_storage`)는 업스트림 프로젝트를 포크한 코드를 담고 있으니,
-업스트림 코드에서 비롯된 문제라면 업스트림 프로젝트에도 알려 주세요.
+이 정책은 이 저장소의 패키지에 적용됩니다. `packages/co_storage` 는 업스트림 프로젝트를
+포크한 코드를 담고 있으니, 업스트림 코드에서 비롯된 문제라면 업스트림 프로젝트에도 알려
+주세요.

@@ -6,28 +6,27 @@ Live site: https://docs.cocode.im/co-package/
 | --- | --- |
 | `open-board/` | Drawing, split canvas, recording/replay, EPUB annotation |
 | `open-epub/` | Searchable sample library, reader, highlights/notes, fixed layout |
-| `xterm2/` | Browser terminal with a local command shell |
 
-All Flutter examples use `co_example_ui`, the CoUI release pinned in the root
-pubspec, and bundled OFL fonts. The xterm2 example stays a standalone package to
-preserve its independent library/CI; repeat its sibling overrides when upgrading.
-`lang` and `theme` query parameters and the existing embed protocol remain supported.
+All Flutter examples use `co_example_ui`, CoUI from pub.dev, and bundled OFL
+fonts. `lang` and `theme` query parameters and the existing embed protocol remain
+supported.
 
 ## Build and verify
 
-Use Flutter 3.47 or newer and a local Git login with read access to `coco-de/coui`:
+Use Flutter 3.50.1 from `.fvmrc`. Run the build from the full workspace so both
+examples and their shared theme resolve together.
 
 ```sh
 bash tool/pages/build.sh
 (cd packages/co_example_ui && flutter test --no-pub)
 (cd packages/open_board/example && flutter test --no-pub)
 (cd packages/open_epub/example && flutter test --no-pub)
-(cd packages/xterm2/example && flutter test --no-pub)
 (cd packages/co_golden_gallery && dart test)
 ```
 
-`build/pages` contains only the three production builds and landing page. The
-build script scans it for credentials. Serve its parent under `/co-package/`
+`build/pages` contains the two production builds, landing page, and linked
+license notices for the sample books and bundled fonts. The build
+script scans it for credentials. Serve its parent under `/co-package/`
 when testing locally, because the apps use production base paths.
 
 The six catalog goldens cover both apps at phone/desktop widths, light/dark
@@ -37,12 +36,11 @@ that navigation remains usable. Update intentional redesigns with
 
 ## GitHub Actions
 
-Pages uses GitHub Actions, with deployment restricted to `main` and the existing
-`github-pages` environment. `examples-pages.yml` supports:
+Pages builds and deploys from `main` through the `github-pages` environment.
+Use one of these two sources for the site.
 
-1. **Source builds**: add repository secret `COUI_READ_TOKEN` with read-only
-   `coco-de/coui` contents access. The workflow installs the dependency using a
-   temporary Git HTTP header and removes it before artifact scanning/upload.
+1. **Source builds** pull dependencies from pub.dev and build on pushes to
+   `main`.
 2. **Verified prebuilt site**: commit the contents of `build/pages` to the
    `gh-pages` artifact branch, then dispatch from `main`:
 
@@ -50,14 +48,10 @@ Pages uses GitHub Actions, with deployment restricted to `main` and the existing
    gh workflow run examples-pages.yml --ref main -f prebuilt_ref=gh-pages
    ```
 
-   This checks out only the static site, validates all three entry points,
-   rescans credentials, and deploys through the same Pages artifact/OIDC path.
+   This checks out only the static site, validates both entry points,
+   compares license notices with the source tree, rescans credentials, and
+   deploys through the same Pages artifact/OIDC path.
    Include `deployment.json` with the source commit and CoUI release for audit.
-
-Without the read token, source builds explicitly report **skipped**, and never
-replace the live site. Public package CI removes private-CoUI consumers from its
-temporary workspace using `public_workspace.py`; the public library packages do
-not gain a CoUI dependency. Credentials are never stored in the artifact branch.
 
 ## Verification on 2026-11-04
 
