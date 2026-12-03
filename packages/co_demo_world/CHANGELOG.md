@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/coco-de/co-package/compare/co_demo_world-v0.2.1...co_demo_world-v0.2.2) (2026-12-03)
+
+
+### 버그 수정
+
+* **co_demo_world:** accept co_faker 0.14 releases ([#164](https://github.com/coco-de/co-package/issues/164)) ([7c7fa07](https://github.com/coco-de/co-package/commit/7c7fa071e7daeb85c4c2c892ffad3c7a04ab9d26))
+
 ## [0.2.1](https://github.com/coco-de/co-package/compare/co_demo_world-v0.2.0...co_demo_world-v0.2.1) (2026-10-11)
 
 
