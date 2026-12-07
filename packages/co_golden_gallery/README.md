@@ -2,7 +2,9 @@
 
 Builds a searchable HTML gallery from
 [co_golden](../co_golden/README.md) capture output and plain golden PNG trees.
-Jaspr renders the page with `coui_web` cards, badges, buttons, and links.
+Jaspr renders the page with CoUI Web controls, including the filters, capture
+grid, and image comparison dialog. The browser client uses `bloc_signals`
+for gallery filters, theme selection, and preview state.
 Its dark-first palette, mint accent, typography, and flat panels follow
 [`cocode-home`](https://github.com/coco-de/cocode-home) (`cocode.im`). The
 generated page keeps CSS and browser behavior inline. Deploy `index.html`, its
@@ -13,9 +15,9 @@ favicon files, and any locally served images together.
   pass/fail status, overflow counts, and error messages.
 - Other images below `images/` are shown as cards grouped by directory, so
   existing golden baselines can sit next to the matrix captures.
-- Search, suite/device/theme/locale filters, a failures-only switch, a
-  keyboard-friendly lightbox, and dark/light/system themes — all inline, no
-  external scripts or styles. Dark is the default.
+- Search, suite/device/theme/locale filters, a failures-only checkbox, and
+  dark/light/system themes. Dark is the default. Close the image dialog with
+  its close button, Escape, or a tap outside the panel.
 - Design references recorded by co_golden appear beside each capture's status.
   Open a capture to switch between the implementation, design, opacity overlay,
   side-by-side view, tolerance difference map, and exact-pixel difference
@@ -64,12 +66,13 @@ cd packages/co_golden_gallery
 dart run bin/co_golden_gallery.dart build --input ../../build/co_golden
 ```
 
-`coui_web` and `coui_core` come from the private `coco-de/coui` repository at
-the same pinned revision as `cocode-home`. Projects consuming this package
-must repeat both `dependency_overrides` at their root. Git-based global
-activation does not carry this package's overrides; use a runner project with
-the two overrides and `dart run co_golden_gallery:co_golden_gallery`.
-Dependency resolution requires Git credentials with access to the repository.
+The CLI embeds its browser client and CoUI styles in `index.html`.
+When changing the gallery feature or upgrading `coui_web`, regenerate the
+embedded assets from the workspace root using Dart and Node.js.
+
+```sh
+dart run packages/co_golden_gallery/tool/build_gallery_assets.dart
+```
 
 | Option | Meaning |
 | --- | --- |
