@@ -26,6 +26,166 @@ void main() {
     }
   });
 
+  group('등록 실패 정리', () {
+    late Directory tmp;
+    late Directory runner;
+    late Directory tools;
+    late Directory downloads;
+
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('coarc-register-');
+      runner = Directory('${tmp.path}/actions/host-raptor');
+      tools = Directory('${tmp.path}/tools')..createSync();
+      downloads = Directory('${tmp.path}/downloads')..createSync();
+      _executable('${tools.path}/gh', r'''#!/bin/sh
+case "$*" in
+  "auth status") exit 0 ;;
+  *registration-token*) [ "$TEST_DENY" != yes ] && echo fake-token ;;
+  *tag_name*) echo v1.0.0 ;;
+  *digest*) printf 'sha256:%064d\n' 0 ;;
+  *) exit 1 ;;
+esac
+''');
+      _executable('${tools.path}/curl', r'''#!/bin/sh
+echo partial > "$3"
+exit 23
+''');
+    });
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    Future<ProcessResult> register({bool deny = false, String artifact = ''}) =>
+        Process.run(
+          'bash',
+          [
+            '$scriptsDir/register-runner.sh',
+            '--org',
+            'org',
+            '--dir',
+            runner.path,
+          ],
+          environment: {
+            'PATH': '${tools.path}:${Platform.environment['PATH']}',
+            'TMPDIR': downloads.path,
+            'TEST_DENY': deny ? 'yes' : 'no',
+            'TEST_ARTIFACT': artifact,
+          },
+        );
+
+    test('권한이 없으면 설치 경로 생성·다운로드 전에 종료한다', () async {
+      final result = await register(deny: true);
+      expect(result.exitCode, isNot(0));
+      expect(result.stdout, isNot(contains('다운로드 (')));
+      expect(runner.existsSync(), isFalse);
+    });
+
+    test('다운로드 실패 시 이번에 만든 폴더와 부분 파일을 정리한다', () async {
+      final result = await register();
+      expect(result.exitCode, 23, reason: '${result.stderr}');
+      expect(runner.existsSync(), isFalse);
+      expect(downloads.listSync(), isEmpty);
+    });
+
+    test('구성 실패는 새 설치만 되돌리고 일부 생성된 자격 증명과 개인 파일을 보존한다', () async {
+      _executable('${tools.path}/curl', '#!/bin/sh\ntouch "\$3"\n');
+      _executable('${tools.path}/shasum', '#!/bin/sh\nprintf "%064d\\n" 0\n');
+      _executable('${tools.path}/tar', r'''#!/bin/sh
+cat > config.sh <<'EOF'
+#!/bin/sh
+if [ -n "$TEST_ARTIFACT" ]; then touch "$TEST_ARTIFACT"; fi
+exit 15
+EOF
+chmod +x config.sh
+''');
+      expect((await register()).exitCode, 15);
+      expect(runner.existsSync(), isFalse);
+      for (final artifact in ['.credentials', 'personal.txt']) {
+        expect((await register(artifact: artifact)).exitCode, 15);
+        expect(File('${runner.path}/$artifact').existsSync(), isTrue);
+        runner.deleteSync(recursive: true);
+      }
+    });
+
+    test('기존 폴더와 사용자 파일은 다운로드 실패 뒤에도 보존한다', () async {
+      runner.createSync(recursive: true);
+      final keep = File('${runner.path}/note')..writeAsStringSync('keep');
+      expect((await register()).exitCode, 23);
+      expect(runner.listSync().single.path, keep.path);
+      expect(downloads.listSync(), isEmpty);
+    });
+  });
+
+  test('이전 설치는 정상 사본과 같은 미사용 러너만 자동 정리한다', () async {
+    final tmp = Directory.systemTemp.createTempSync('coarc-old-');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final root = Directory('${tmp.path}/runners')..createSync();
+    final tools = Directory('${tmp.path}/tools')..createSync();
+    _executable('${tools.path}/lsof', r'''#!/bin/sh
+case "$*" in *host-busy) echo 123; exit 0 ;; *) exit 1 ;; esac
+''');
+    Directory payload(String name) {
+      final dir = Directory('${root.path}/$name')..createSync();
+      for (final f in [
+        'config.sh',
+        'env.sh',
+        'run.sh',
+        'safe_sleep.sh',
+        'run-helper.cmd.template',
+        'run-helper.sh.template',
+        'bin/tool',
+        'externals/node',
+      ]) {
+        final file = File('${dir.path}/$f');
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync('original');
+      }
+      return dir;
+    }
+
+    final reference = payload('host-active');
+    File('${reference.path}/.runner').writeAsStringSync('{}');
+    final stale = payload('host-raptor');
+    final extra = payload('host-custom');
+    File('${extra.path}/bin/note').writeAsStringSync('mine');
+    final changed = payload('host-modified');
+    File('${changed.path}/bin/tool').writeAsStringSync('modified');
+    final busy = payload('host-busy');
+    final recent = payload('host-new');
+    final work = payload('host-work');
+    Directory('${work.path}/_work').createSync();
+    final linked = Link('${root.path}/host-link')..createSync(reference.path);
+    Directory('${root.path}/_cache637').createSync();
+    for (final dir in [stale, extra, changed, busy, work]) {
+      expect(
+        (await Process.run('touch', ['-t', '202001010000', dir.path])).exitCode,
+        0,
+      );
+    }
+    Future<ProcessResult> clean(List<String> args) => Process.run(
+      'python3',
+      ['$scriptsDir/cleanup-installs.py', root.path, 'host', ...args],
+      environment: {'PATH': '${tools.path}:${Platform.environment['PATH']}'},
+    );
+    final preview = await clean(['--dry-run']);
+    expect(preview.exitCode, 0, reason: '${preview.stderr}');
+    expect(preview.stdout, contains(stale.path));
+    expect(stale.existsSync(), isTrue);
+    final result = await clean([]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect(stale.existsSync(), isFalse);
+    for (final retained in [
+      reference,
+      extra,
+      changed,
+      busy,
+      recent,
+      work,
+      linked,
+    ]) {
+      expect(retained.existsSync(), isTrue, reason: retained.path);
+    }
+    expect((await clean([])).stdout, isEmpty);
+  });
+
   group('remove-runner.sh', () {
     late Directory tmp;
     late Directory runner;

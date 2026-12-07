@@ -152,17 +152,68 @@ runner_package_sha256() {
   return 0
 }
 
-# ---- 1. 러너 에이전트 다운로드 (최신 버전, arch 자동 감지, SHA-256 검증) -----
+# 등록 권한이 없으면 설치 디렉토리나 다운로드를 만들기 전에 중단한다.
+URL="https://github.com/${SCOPE}"
+if [[ "$SCOPE_TYPE" == "repo" ]]; then
+  LIST_API="repos/${SCOPE}/actions/runners"
+else
+  LIST_API="orgs/${SCOPE}/actions/runners"
+fi
+if [[ ! -f "$RUNNER_DIR/.runner" ]]; then
+  echo "==> 등록 토큰 발급 (${SCOPE_TYPE}: ${SCOPE})"
+  TOKEN="$(gh api -X POST "$LIST_API/registration-token" --jq .token)"
+  [[ -n "$TOKEN" && "$TOKEN" != null ]] || { echo "error: 등록 토큰이 비어 있습니다" >&2; exit 1; }
+fi
+
+mkdir -p "$(dirname "$RUNNER_DIR")"
+created=false
+if mkdir "$RUNNER_DIR" 2>/dev/null; then created=true; fi
+cd "$RUNNER_DIR"
+RUNNER_DIR="$(pwd -P)"
+
+# 같은 디렉토리에 등록/정리가 겹치지 않도록 열린 디렉토리 자체를 잠근다.
+# 자식 프로세스가 끝나도 셸의 fd 9가 같은 open file description을 유지한다.
+exec 9< .
+locked=false
+if command -v python3 >/dev/null; then
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' || {
+    echo "error: 다른 작업이 러너 경로를 사용 중입니다: $RUNNER_DIR" >&2
+    exit 1
+  }
+  [[ . -ef "$RUNNER_DIR" ]] || { echo "error: 설치 경로가 변경되었습니다" >&2; exit 1; }
+  locked=true
+fi
+download_dir=""
+cleanup_install() {
+  local status=$? entry
+  if [[ -n "$download_dir" ]]; then rm -rf -- "$download_dir"; fi
+  # 이 호출이 새로 만든 경로에 한해서만 되돌린다. config.sh가 이미
+  # 등록/인증 정보나 작업 공간을 만들었으면 복구할 수 있게 보존한다.
+  if [[ $status != 0 ]] && $created && $locked &&
+      [[ . -ef "$RUNNER_DIR" && ! -e .runner && ! -e .credentials &&
+         ! -e .credentials_rsaparams && ! -e .service && ! -e _work ]]; then
+    shopt -s nullglob dotglob
+    for entry in *; do
+      case "$entry" in
+        bin|externals|config.sh|env.sh|run.sh|safe_sleep.sh|run-helper.*.template|_diag|.env|.path) ;;
+        *) return "$status" ;;
+      esac
+    done
+    cd / && rm -rf -- "$RUNNER_DIR"
+  fi
+  return "$status"
+}
+trap cleanup_install EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
 OS="osx"; [[ "$(uname -s)" == "Linux" ]] && OS="linux"
 ARCH="x64"; [[ "$(uname -m)" == "arm64" || "$(uname -m)" == "aarch64" ]] && ARCH="arm64"
 
-VER="$(gh api repos/actions/runner/releases/latest --jq '.tag_name' | sed 's/^v//')"
-PKG="actions-runner-${OS}-${ARCH}-${VER}.tar.gz"
-
-mkdir -p "$RUNNER_DIR"
-cd "$RUNNER_DIR"
-
 if [[ ! -x ./config.sh ]]; then
+  VER="$(gh api repos/actions/runner/releases/latest --jq '.tag_name' | sed 's/^v//')"
+  PKG="actions-runner-${OS}-${ARCH}-${VER}.tar.gz"
   # 공식 릴리스가 게시한 SHA-256 으로 검증한 뒤에만 푼다. 값을 못 구하면 내려받지도 않는다.
   EXPECTED_SHA256="$(runner_package_sha256 "$VER" "$PKG" "${OS}-${ARCH}")"
   if [[ -z "$EXPECTED_SHA256" ]]; then
@@ -171,12 +222,13 @@ if [[ ! -x ./config.sh ]]; then
   fi
 
   echo "==> 러너 에이전트 v${VER} 다운로드 (${OS}-${ARCH})"
-  curl -fSL -o "$PKG" \
+  download_dir="$(mktemp -d "${TMPDIR:-/tmp}/coarc-download.XXXXXXXX")"
+  archive="$download_dir/runner.tar.gz"
+  curl -fSL -o "$archive" \
     "https://github.com/actions/runner/releases/download/v${VER}/${PKG}"
 
-  ACTUAL_SHA256="$(sha256_file "$PKG")" || { rm -f "$PKG"; exit 1; }
+  ACTUAL_SHA256="$(sha256_file "$archive")"
   if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
-    rm -f "$PKG"
     echo "error: ${PKG} 의 SHA-256 이 공식 릴리스 값과 다릅니다 — 다운로드를 폐기하고 중단합니다" >&2
     echo "       공식 릴리스 : ${EXPECTED_SHA256}" >&2
     echo "       받은 파일   : ${ACTUAL_SHA256}" >&2
@@ -184,7 +236,9 @@ if [[ ! -x ./config.sh ]]; then
   fi
   echo "==> SHA-256 일치 (공식 릴리스 값)"
 
-  tar xzf "$PKG" && rm -f "$PKG"
+  tar xzf "$archive"
+  rm -rf -- "$download_dir"
+  download_dir=""
 else
   echo "==> 기존 러너 에이전트 사용 ($RUNNER_DIR)"
 fi
@@ -201,16 +255,6 @@ fi
 if [[ -f "${RUNNER_DIR}/.runner" ]]; then
   echo "==> 이미 등록된 러너입니다 (${RUNNER_DIR}/.runner 존재) — 재등록 없이 다음 단계로 진행"
 else
-  if [[ "$SCOPE_TYPE" == "repo" ]]; then
-    API_PATH="repos/${SCOPE}/actions/runners/registration-token"
-    LIST_API="repos/${SCOPE}/actions/runners"
-    URL="https://github.com/${SCOPE}"
-  else
-    API_PATH="orgs/${SCOPE}/actions/runners/registration-token"
-    LIST_API="orgs/${SCOPE}/actions/runners"
-    URL="https://github.com/${SCOPE}"
-  fi
-
   # 이름 충돌 자동 회피: 같은 스코프에 동일 이름의 러너가 이미 있으면
   # config.sh --unattended가 프롬프트 없이 그냥 실패한다. 기존 이름 목록을
   # 조회해 충돌하면 -2, -3 ... 접미사를 붙여 고유한 이름을 찾는다.
@@ -225,15 +269,14 @@ else
     echo "==> 이름 충돌 감지 (${SCOPE_TYPE} ${SCOPE}에 '${BASE_NAME}' 이미 존재) → '${RUNNER_NAME}'로 자동 지정"
   fi
 
-  echo "==> 등록 토큰 발급 (${SCOPE_TYPE}: ${SCOPE})"
-  TOKEN="$(gh api -X POST "$API_PATH" --jq .token)"
-
   echo "==> 러너 구성: name=${RUNNER_NAME} labels=${LABELS}${RUNNER_GROUP:+ group=$RUNNER_GROUP}"
   CONFIG_ARGS=(--url "$URL" --token "$TOKEN" --name "$RUNNER_NAME" --labels "$LABELS" --unattended)
   [[ -n "$RUNNER_GROUP" ]] && CONFIG_ARGS+=(--runnergroup "$RUNNER_GROUP")
   ./config.sh "${CONFIG_ARGS[@]}"
 fi
 
+created=false
+exec 9<&-
 # 공유 tool-cache 설정 (.env에 RUNNER_TOOL_CACHE 기록)
 if [[ -n "$TOOL_CACHE" ]]; then
   mkdir -p "$TOOL_CACHE"
