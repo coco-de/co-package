@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.5.0...co_golden_gallery-v0.5.1) (2026-12-07)
+
+### 버그 수정
+
+- 이미지 비교 다이얼로그에서 긴 분석 항목과 코드 위치가 패널 너비 안에서 줄바꿈됩니다.
+
 ## [0.5.0](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.4.0...co_golden_gallery-v0.5.0) (2026-12-07)
 
 ### 기능
