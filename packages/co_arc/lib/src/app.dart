@@ -36,7 +36,8 @@ final class _RunnersFailedMsg extends Msg {
 
 /// 같은 탭을 다시 열었을 때도 이전 요청의 응답을 구분한다.
 final class _ScopeListMsg extends Msg {
-  _ScopeListMsg(this.request, this.names, this.status);
+  _ScopeListMsg(this.request, this.organizations, this.names, this.status);
+  final bool organizations;
   final Object request;
   final List<String> names;
   final String status;
@@ -75,8 +76,8 @@ final class _ScriptExitMsg extends Msg {
 enum _Mode {
   normal,
   confirmDelete,
-  orgInput,
-  repoInput,
+  scopeInput,
+  registerScopeInput,
   registerInput,
 
   /// 라벨 멀티셀렉트 피커 (`l`).
@@ -86,7 +87,7 @@ enum _Mode {
   labelNewInput,
   help;
 
-  bool get isScopeInput => this == orgInput || this == repoInput;
+  bool get isScopeInput => this == scopeInput || this == registerScopeInput;
 
   /// 한 줄 텍스트 입력을 받는 모드인지 — [AppModel.input]이 살아 있고
   /// 붙여넣기([PasteMsg])를 받아야 하는 모드다.
@@ -584,7 +585,10 @@ final class AppModel extends Model {
     var runnerName = baseName;
     for (var suffix = 2; ; suffix++) {
       final config = LocalRunner.readConfig(local.dirFor(runnerName));
-      if (config == null || scope.matchesRunnerUrl(config.gitHubUrl)) break;
+      if (config == null ||
+          (name != null && scope.matchesRunnerUrl(config.gitHubUrl))) {
+        break;
+      }
       runnerName = '$baseName-$suffix';
     }
     final dir = local.dirFor(runnerName);
@@ -797,8 +801,8 @@ final class AppModel extends Model {
         }
         return (copyWith(mode: _Mode.normal), null);
 
-      case _Mode.orgInput:
-      case _Mode.repoInput:
+      case _Mode.scopeInput:
+      case _Mode.registerScopeInput:
         return _onScopeInputKey(key, msg);
 
       case _Mode.registerInput:
@@ -825,21 +829,29 @@ final class AppModel extends Model {
   static TextInputModel _newInput([String value = '']) =>
       TextInputModel(value: value, cursorPos: value.characters.length);
 
-  (Model, Cmd?) _openScopeList({required bool organizations}) {
+  (Model, Cmd?) _openScopeList(
+    _Mode pickerMode, {
+    required bool organizations,
+  }) {
     final request = Object();
     return (
       copyWith(
-        mode: organizations ? _Mode.orgInput : _Mode.repoInput,
-        scopeList: _ScopeListMsg(request, const [], '목록 조회 중…'),
+        mode: pickerMode,
+        scopeList: _ScopeListMsg(request, organizations, const [], '목록 조회 중…'),
         scopeCursor: -1,
         input: _newInput(),
       ),
       () async {
         try {
           final names = await gh.fetchScopeNames(organizations: organizations);
-          return _ScopeListMsg(request, names, '');
+          return _ScopeListMsg(request, organizations, names, '');
         } catch (e) {
-          return _ScopeListMsg(request, const [], '목록 조회 실패 · $e');
+          return _ScopeListMsg(
+            request,
+            organizations,
+            const [],
+            '목록 조회 실패 · $e',
+          );
         }
       },
     );
@@ -853,12 +865,32 @@ final class AppModel extends Model {
     ];
   }
 
+  bool get _orgAccessDenied =>
+      scope.isOrg && (error?.contains('HTTP 403') ?? false);
+
+  Scope? _registrationTarget(String value) {
+    final organizations = scopeList!.organizations;
+    if (value.isEmpty) return organizations == scope.isOrg ? scope : null;
+    final parts = value.split('/');
+    if (parts.length != (organizations ? 1 : 2) ||
+        parts.any(
+          (part) =>
+              part.isEmpty ||
+              part == '.' ||
+              part == '..' ||
+              !RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(part),
+        )) {
+      return null;
+    }
+    return Scope.parse(value);
+  }
+
   (Model, Cmd?) _onScopeInputKey(String key, KeyMsg msg) {
     switch (key) {
       case 'esc':
         return (copyWith(mode: _Mode.normal, input: _newInput()), null);
       case 'tab':
-        return _openScopeList(organizations: mode == _Mode.repoInput);
+        return _openScopeList(mode, organizations: !scopeList!.organizations);
       case 'up':
       case 'down':
         final cursor = (scopeCursor + (key == 'down' ? 1 : -1)).clamp(
@@ -870,29 +902,42 @@ final class AppModel extends Model {
         final trimmed = scopeCursor < 0
             ? input.value.trim()
             : _matchingScopeNames[scopeCursor];
-        if (trimmed.isEmpty) {
+        final register = mode == _Mode.registerScopeInput;
+        if (trimmed.isEmpty && !register) {
           return (copyWith(mode: _Mode.normal, input: _newInput()), null);
         }
-        final next = Scope.parse(trimmed);
+        final target = register
+            ? _registrationTarget(trimmed)
+            : Scope.parse(trimmed);
+        if (target == null) return (this, null);
+        final closed = copyWith(mode: _Mode.normal, input: _newInput());
+        final next = register && target.apiBase == scope.apiBase
+            ? closed
+            : closed.copyWith(
+                scope: target,
+                loading: true,
+                runners: const [],
+                clearError: true,
+                clearLocalStatusFor: true,
+                table: _buildTable(const [], layout, cursor: 0),
+                log: [...log, '스코프 변경: ${target.label}'],
+              );
+        if (register) {
+          final (lines, cmd, newLocal) = next._registerScript();
+          if (cmd == null) {
+            return (closed.copyWith(log: [...log, ...lines]), null);
+          }
+          return (
+            next.copyWith(log: [...next.log, ...lines], local: newLocal),
+            cmd,
+          );
+        }
         TuiConfig(
-          scope: next,
+          scope: target,
           runnerDir: local.dir,
           runnersRoot: local.root,
         ).save();
-        return (
-          copyWith(
-            scope: next,
-            mode: _Mode.normal,
-            input: _newInput(),
-            loading: true,
-            runners: const [],
-            clearError: true,
-            clearLocalStatusFor: true,
-            table: _buildTable(const [], layout, cursor: 0),
-            log: [...log, '스코프 변경: ${next.label}'],
-          ),
-          _fetchRunnersFor(next),
-        );
+        return (next, next._fetchRunners());
       default:
         final (edited, cmd) = input.update(msg);
         final next = edited as TextInputModel;
@@ -1045,15 +1090,17 @@ final class AppModel extends Model {
         );
 
       case 'g':
-        return _openScopeList(organizations: scope.isOrg);
+        return _openScopeList(_Mode.scopeInput, organizations: scope.isOrg);
 
       case 'd':
         if (selected == null) return (this, null);
         return (copyWith(mode: _Mode.confirmDelete), null);
 
       case 'a':
-        final (lines, cmd, newLocal) = _registerScript();
-        return (copyWith(log: [...log, ...lines], local: newLocal), cmd);
+        return _openScopeList(
+          _Mode.registerScopeInput,
+          organizations: scope.isOrg && !_orgAccessDenied,
+        );
 
       case 'A':
         return (copyWith(mode: _Mode.registerInput, input: _newInput()), null);
@@ -1157,13 +1204,12 @@ final class AppModel extends Model {
         b.writeln(_fg(_red).render(l.clip(' gh 오류: $line')));
       }
       final hidden = lines.length - budget;
+      final guidance = _orgAccessDenied
+          ? '조직 러너 접근 거부 · a로 저장소를 선택해 등록 · r로 재시도'
+          : 'gh auth status를 확인하세요. r로 재시도.';
       b.writeln(
         _fg(_gray).render(
-          l.clip(
-            hidden > 0
-                ? ' …외 $hidden줄 · gh auth status를 확인하세요. r로 재시도.'
-                : ' gh auth status를 확인하세요. r로 재시도.',
-          ),
+          l.clip(hidden > 0 ? ' …외 $hidden줄 · $guidance' : ' $guidance'),
         ),
       );
     } else if (runners.isEmpty && !loading) {
@@ -1312,7 +1358,17 @@ final class AppModel extends Model {
     final names = _matchingScopeNames;
     final status = scopeList!.status.split('\n').first;
     final start = (scopeCursor - l.pickerRows + 1).clamp(0, names.length);
-    final tab = mode == _Mode.orgInput ? '[조직]  저장소' : '조직  [저장소]';
+    final organizations = scopeList!.organizations;
+    final tab = organizations ? '[조직]  저장소' : '조직  [저장소]';
+    final register = mode == _Mode.registerScopeInput;
+    final target = register
+        ? _registrationTarget(
+            scopeCursor < 0 ? input.value.trim() : names[scopeCursor],
+          )
+        : null;
+    final hint = target == null
+        ? '↑↓ 대상 선택 또는 ${organizations ? '조직명' : 'owner/repo'} 입력'
+        : 'Enter 등록 · ${target.label}';
     return [
       ' 등록 대상 선택 · $tab · Tab 전환',
       ' ${scopeCursor == -1 ? '▶' : ' '} 검색/직접 입력> ${_renderInput()}',
@@ -1320,7 +1376,10 @@ final class AppModel extends Model {
       if (status.isEmpty && names.isEmpty) ' 검색 결과가 없습니다.',
       for (var i = start; i < names.length && i < start + l.pickerRows; i++)
         ' ${i == scopeCursor ? '▶' : ' '} ${names[i]}',
-      ' ↑↓ 선택 · Enter 확정 · Esc 취소 · 직접 입력은 조직명 또는 owner/repo',
+      if (register)
+        ' $hint · Esc 취소'
+      else
+        ' ↑↓ 선택 · Enter 확정 · Esc 취소 · 직접 입력은 조직명 또는 owner/repo',
     ].map(l.clip).join('\n');
   }
 
@@ -1354,10 +1413,10 @@ final class AppModel extends Model {
     const rows = <(String, String)>[
       ('↑/↓, j/k', '러너 선택 이동'),
       ('r', 'GitHub 러너 목록 + 로컬 상태 새로고침 (15초마다 자동)'),
-      ('a', '이 머신을 러너로 등록 — scripts/register-runner.sh 실행 (TUI 일시 중단)'),
+      ('a', '등록할 조직/저장소 선택 · Tab 전환 · Enter 등록 · Esc 취소'),
       (
         'A',
-        '이름/라벨을 직접 입력해 등록 — "이름 라벨1,라벨2" (빈 입력은 a와 동일). '
+        '이름/라벨을 직접 입력해 등록 — "이름 라벨1,라벨2" (빈 입력은 현재 대상에 자동 이름으로 등록). '
             '이름이 이미 스코프에 있으면 -2, -3 ...으로 자동 회피',
       ),
       (
