@@ -97,6 +97,20 @@ esac
     });
   }
 
+  test('등록 실패로 정리한 디렉토리를 추적 설정에 저장하지 않는다', () async {
+    for (final code in [1, 0]) {
+      key(KeyCode.rune, 'a');
+      final start = withTempConfig(() => key(KeyCode.enter))!;
+      final exec = await start() as ExecMsg;
+      withTempConfig(() => send(exec.onExit!(code)!));
+      final expectedDir = code == 0
+          ? exec.args[exec.args.indexOf('--dir') + 1]
+          : tmp.path;
+      expect(model.local.dir, expectedDir);
+      expect(jsonDecode(config.readAsStringSync())['runnerDir'], expectedDir);
+    }
+  });
+
   test('a에서 현재 조직을 바로 확정하거나 다른 조직을 선택해 등록한다', () async {
     for (final name in ['original', 'other-org']) {
       final load = key(KeyCode.rune, 'a')!;

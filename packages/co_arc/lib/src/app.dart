@@ -67,7 +67,8 @@ final class _RefreshTickMsg extends Msg {}
 final class _SvcDoneMsg extends Msg {}
 
 final class _ScriptExitMsg extends Msg {
-  _ScriptExitMsg(this.label, this.exitCode);
+  _ScriptExitMsg(this.label, this.exitCode, {this.registeredDir});
+  final String? registeredDir;
   final String label;
   final int exitCode;
 }
@@ -563,19 +564,14 @@ final class AppModel extends Model {
   ///
   /// 러너는 이름별 하위 디렉토리 `<root>/<이름>`에 설치한다. [name]이 없으면
   /// (이름 미지정 등록) `{컴퓨터이름}-{랜덤 공룡}` 조합으로 기존 러너와 겹치지
-  /// 않는 이름을 만들어 쓴다. 반환하는 [newLocal]은 방금 만든 러너를 가리키도록
-  /// [local.dir]을 갱신한 것으로, 이후 상태 조회·서비스·해제가 이 러너를 향한다.
-  (List<String> logLines, Cmd? cmd, LocalRunner? newLocal) _registerScript({
+  /// 않는 이름을 만들어 쓴다. 등록 성공 후에만 새 설치 경로를 저장한다.
+  (List<String> logLines, Cmd? cmd) _registerScript({
     String? name,
     String? labels,
   }) {
     final script = LocalRunner.findScript('register-runner.sh');
     if (script == null) {
-      return (
-        const ['register-runner.sh를 찾지 못했습니다. co_arc 설치를 확인하세요.'],
-        null,
-        null,
-      );
+      return (const ['register-runner.sh를 찾지 못했습니다. co_arc 설치를 확인하세요.'], null);
     }
     final baseName = (name != null && name.isNotEmpty)
         ? name
@@ -594,19 +590,15 @@ final class AppModel extends Model {
     final dir = local.dirFor(runnerName);
     final args = registerArgs(scope, dir, name: runnerName, labels: labels);
 
-    // 방금 만든 러너를 로컬 추적 대상으로 삼고 설정에 저장한다.
-    final newLocal = local.withDir(dir);
-    TuiConfig(scope: scope, runnerDir: dir, runnersRoot: local.root).save();
-
     return (
       ['\$ register-runner.sh ${args.join(' ')}'],
       execProcess(
         script,
         args,
         inheritStdio: true,
-        onExit: (code) => _ScriptExitMsg('register-runner.sh', code),
+        onExit: (code) =>
+            _ScriptExitMsg('register-runner.sh', code, registeredDir: dir),
       ),
-      newLocal,
     );
   }
 
@@ -621,6 +613,21 @@ final class AppModel extends Model {
     // 이 변경 이전에 서비스로 등록해둔 러너 — 지금 돌고 있는 것까지 —
     // 를 TUI를 켜는 것만으로 따라잡는다.
     _hardenInstalled(),
+    () async {
+      final script = LocalRunner.findScript('cleanup-installs.py');
+      if (script == null) return null;
+      try {
+        final result = await Process.run('python3', [
+          script,
+          local.root,
+          hostSlug(),
+        ]);
+        final lines = (result.stdout as String).trim();
+        return lines.isEmpty ? null : _LogMsg(lines.split('\n'));
+      } on ProcessException {
+        return null;
+      }
+    },
     _refreshTimer(),
   ]);
 
@@ -713,9 +720,24 @@ final class AppModel extends Model {
           batch([fetch, _refreshTimer()]),
         );
 
-      case _ScriptExitMsg(:final label, :final exitCode):
+      case _ScriptExitMsg(:final label, :final exitCode, :final registeredDir):
+        final nextLocal = exitCode == 0 && registeredDir != null
+            ? local.withDir(registeredDir)
+            : local;
+        if (registeredDir != null) {
+          TuiConfig(
+            scope: scope,
+            runnerDir: nextLocal.dir,
+            runnersRoot: local.root,
+          ).save();
+        }
+        final next = copyWith(
+          local: nextLocal,
+          log: [...log, '\$ $label → exit $exitCode'],
+          loading: true,
+        );
         return (
-          copyWith(log: [...log, '\$ $label → exit $exitCode'], loading: true),
+          next,
           // 자식이 끝난 이 시점에 커서키 모드를 되돌린다 — DECCKM이 켜진 채로
           // 남으면 방향키가 SS3로 바뀌어 러너 선택 이동이 죽는다. 조회와는
           // 무관한 작업이라 batch 안 순서에는 의미가 없다.
@@ -725,8 +747,8 @@ final class AppModel extends Model {
           batch([
             _resetCursorKeys(),
             _fetchRunners(),
-            _fetchLocal(),
-            _hardenInstalled(),
+            next._fetchLocal(),
+            next._hardenInstalled(),
           ]),
         );
 
@@ -923,14 +945,11 @@ final class AppModel extends Model {
                 log: [...log, '스코프 변경: ${target.label}'],
               );
         if (register) {
-          final (lines, cmd, newLocal) = next._registerScript();
+          final (lines, cmd) = next._registerScript();
           if (cmd == null) {
             return (closed.copyWith(log: [...log, ...lines]), null);
           }
-          return (
-            next.copyWith(log: [...next.log, ...lines], local: newLocal),
-            cmd,
-          );
+          return (next.copyWith(log: [...next.log, ...lines]), cmd);
         }
         TuiConfig(
           scope: target,
@@ -957,16 +976,12 @@ final class AppModel extends Model {
         return (copyWith(mode: _Mode.normal, input: _newInput()), null);
       case 'enter':
         final (name, labels) = parseRegisterInput(input.value);
-        final (lines, cmd, newLocal) = _registerScript(
-          name: name,
-          labels: labels,
-        );
+        final (lines, cmd) = _registerScript(name: name, labels: labels);
         return (
           copyWith(
             mode: _Mode.normal,
             input: _newInput(),
             log: [...log, ...lines],
-            local: newLocal,
           ),
           cmd,
         );
