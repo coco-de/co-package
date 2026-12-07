@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'scope.dart';
+
 /// 이 머신에 설치된 러너 에이전트의 스냅샷.
 final class LocalStatus {
   const LocalStatus({
@@ -104,9 +106,13 @@ final class LocalRunner {
   /// \uB514\uB809\uD1A0\uB9AC \uC874\uC7AC\uB9CC \uBCF4\uC9C0 \uC54A\uACE0 `.runner`\uC758 agentName\uC774 [name]\uACFC \uC77C\uCE58\uD558\uB294\uC9C0\uAE4C\uC9C0
   /// \uD655\uC778\uD55C\uB2E4. \uAC19\uC740 \uACBD\uB85C\uC5D0 \uC774\uB984\uC774 \uB2E4\uB978 \uB7EC\uB108\uAC00 \uAD6C\uC131\uB3FC \uC788\uC744 \uC218 \uC788\uACE0, \uADF8 \uC0C1\uD0DC\uB85C
   /// svc.sh\uB97C \uC2E4\uD589\uD558\uBA74 \uC5C9\uB6B1\uD55C \uB7EC\uB108\uB97C \uBA48\uCD94\uAC8C \uB41C\uB2E4.
-  String? findDirFor(String name) {
+  String? findDirFor(String name, {Scope? scope}) {
     for (final candidate in <String>{dirFor(name), dir}) {
-      if (readConfig(candidate)?.agentName == name) return candidate;
+      final config = readConfig(candidate);
+      if (config?.agentName == name &&
+          (scope == null || scope.matchesRunnerUrl(config?.gitHubUrl))) {
+        return candidate;
+      }
     }
     return null;
   }

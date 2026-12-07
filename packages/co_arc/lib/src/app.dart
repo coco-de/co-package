@@ -34,8 +34,17 @@ final class _RunnersFailedMsg extends Msg {
   final String error;
 }
 
+/// 같은 탭을 다시 열었을 때도 이전 요청의 응답을 구분한다.
+final class _ScopeListMsg extends Msg {
+  _ScopeListMsg(this.request, this.names, this.status);
+  final Object request;
+  final List<String> names;
+  final String status;
+}
+
 final class _LocalStatusMsg extends Msg {
-  _LocalStatusMsg(this.runnerName, this.status);
+  _LocalStatusMsg(this.scope, this.runnerName, this.status);
+  final Scope scope;
 
   /// 조회 대상이었던 러너 이름(=조회를 낸 시점의 커서 러너). 목록이 비어
   /// 대상이 없었으면 null. 응답이 도착했을 때 커서가 이미 다른 러너로
@@ -66,7 +75,8 @@ final class _ScriptExitMsg extends Msg {
 enum _Mode {
   normal,
   confirmDelete,
-  scopeInput,
+  orgInput,
+  repoInput,
   registerInput,
 
   /// 라벨 멀티셀렉트 피커 (`l`).
@@ -76,14 +86,16 @@ enum _Mode {
   labelNewInput,
   help;
 
+  bool get isScopeInput => this == orgInput || this == repoInput;
+
   /// 한 줄 텍스트 입력을 받는 모드인지 — [AppModel.input]이 살아 있고
   /// 붙여넣기([PasteMsg])를 받아야 하는 모드다.
   bool get isTextInput =>
-      this == scopeInput || this == registerInput || this == labelNewInput;
+      isScopeInput || this == registerInput || this == labelNewInput;
 }
 
 /// co-arc self-hosted 러너 관리 TUI의 루트 모델.
-final class AppModel extends TeaModel {
+final class AppModel extends Model {
   AppModel({
     required this.scope,
     required this.local,
@@ -98,6 +110,8 @@ final class AppModel extends TeaModel {
     this.log = const [],
     this.mode = _Mode.normal,
     TextInputModel? input,
+    this.scopeList,
+    this.scopeCursor = -1,
     this.picker,
     this.labelTarget,
     this.lastUpdated,
@@ -134,6 +148,11 @@ final class AppModel extends TeaModel {
   /// [TextInputModel.update]에 맡기고, 붙여넣기만 [_pasteIntoInput]이 처리한다.
   final TextInputModel input;
 
+  final _ScopeListMsg? scopeList;
+
+  /// -1은 직접 입력 행, 나머지는 검색 결과의 인덱스.
+  final int scopeCursor;
+
   /// 라벨 피커(`l`)의 체크박스 목록 — 피커 밖에서는 null.
   final MultiSelectModel? picker;
 
@@ -164,6 +183,8 @@ final class AppModel extends TeaModel {
     List<String>? log,
     _Mode? mode,
     TextInputModel? input,
+    _ScopeListMsg? scopeList,
+    int? scopeCursor,
     MultiSelectModel? picker,
     bool clearPicker = false,
     RunnerInfo? labelTarget,
@@ -188,6 +209,10 @@ final class AppModel extends TeaModel {
     log: log ?? this.log,
     mode: mode ?? this.mode,
     input: input ?? this.input,
+    scopeList: (mode ?? this.mode).isScopeInput
+        ? scopeList ?? this.scopeList
+        : null,
+    scopeCursor: scopeCursor ?? this.scopeCursor,
     picker: clearPicker ? null : (picker ?? this.picker),
     labelTarget: clearLabelTarget ? null : (labelTarget ?? this.labelTarget),
     lastUpdated: lastUpdated ?? this.lastUpdated,
@@ -206,7 +231,7 @@ final class AppModel extends TeaModel {
   /// 머신의 러너도 함께 뜨므로, 여기서 null이면 아무 명령도 실행하지 않는다.
   String? get selectedLocalDir {
     final name = selected?.name;
-    return name == null ? null : local.findDirFor(name);
+    return name == null ? null : local.findDirFor(name, scope: scope);
   }
 
   // ─── 테이블 구성 ──────────────────────────────────────────────────────────
@@ -281,14 +306,16 @@ final class AppModel extends TeaModel {
   Cmd _fetchLocal() {
     final name = selected?.name;
     if (name == null) {
-      return () async => _LocalStatusMsg(null, LocalStatus.empty(local.dir));
+      return () async =>
+          _LocalStatusMsg(scope, null, LocalStatus.empty(local.dir));
     }
-    final dir = local.findDirFor(name);
+    final dir = selectedLocalDir;
     if (dir == null) {
       return () async =>
-          _LocalStatusMsg(name, LocalStatus.empty(local.dirFor(name)));
+          _LocalStatusMsg(scope, name, LocalStatus.empty(local.dirFor(name)));
     }
-    return () async => _LocalStatusMsg(name, await local.withDir(dir).status());
+    return () async =>
+        _LocalStatusMsg(scope, name, await local.withDir(dir).status());
   }
 
   Cmd _refreshTimer() =>
@@ -549,9 +576,17 @@ final class AppModel extends TeaModel {
         null,
       );
     }
-    final runnerName = (name != null && name.isNotEmpty)
+    final baseName = (name != null && name.isNotEmpty)
         ? name
         : generateRunnerName(hostSlug(), {for (final r in runners) r.name});
+    // 스크립트는 .runner가 있으면 이미 등록된 것으로 처리한다. 다른 대상에
+    // 설치한 러너의 디렉토리를 재사용하면 이번 등록이 조용히 누락된다.
+    var runnerName = baseName;
+    for (var suffix = 2; ; suffix++) {
+      final config = LocalRunner.readConfig(local.dirFor(runnerName));
+      if (config == null || scope.matchesRunnerUrl(config.gitHubUrl)) break;
+      runnerName = '$baseName-$suffix';
+    }
     final dir = local.dirFor(runnerName);
     final args = registerArgs(scope, dir, name: runnerName, labels: labels);
 
@@ -628,10 +663,19 @@ final class AppModel extends TeaModel {
         if (scope.apiBase != this.scope.apiBase) return (this, null);
         return (copyWith(loading: false, error: error), null);
 
-      case _LocalStatusMsg(:final runnerName, :final status):
+      case _ScopeListMsg():
+        if (!mode.isScopeInput || msg.request != scopeList?.request) {
+          return (this, null);
+        }
+        return (copyWith(scopeList: msg), null);
+
+      case _LocalStatusMsg(:final scope, :final runnerName, :final status):
         // 커서가 이미 다른 러너로 옮겨간 뒤 도착한 늦은 응답은 버린다 — 그
         // 러너의 조회는 커서 이동 시점에 따로 나가 있다.
-        if (runnerName != selected?.name) return (this, null);
+        if (scope.apiBase != this.scope.apiBase ||
+            runnerName != selected?.name) {
+          return (this, null);
+        }
         return (
           copyWith(
             localStatus: status,
@@ -686,7 +730,7 @@ final class AppModel extends TeaModel {
         final (next, cmd) = spinner.update(msg);
         return (copyWith(spinner: next as SpinnerModel), cmd);
 
-      case KeyMsg(:final key):
+      case KeyPressMsg(:final key):
         return _onKey(key, msg);
 
       // 붙여넣기는 KeyMsg가 아니라 PasteMsg로 온다 (bracketed paste가 기본
@@ -710,6 +754,7 @@ final class AppModel extends TeaModel {
     final chars = input.value.characters.toList();
     final pos = input.cursorPos.clamp(0, chars.length);
     return copyWith(
+      scopeCursor: -1,
       input: input.copyWith(
         value: [...chars.take(pos), text, ...chars.skip(pos)].join(),
         cursorPos: pos + text.characters.length,
@@ -752,7 +797,8 @@ final class AppModel extends TeaModel {
         }
         return (copyWith(mode: _Mode.normal), null);
 
-      case _Mode.scopeInput:
+      case _Mode.orgInput:
+      case _Mode.repoInput:
         return _onScopeInputKey(key, msg);
 
       case _Mode.registerInput:
@@ -779,12 +825,51 @@ final class AppModel extends TeaModel {
   static TextInputModel _newInput([String value = '']) =>
       TextInputModel(value: value, cursorPos: value.characters.length);
 
+  (Model, Cmd?) _openScopeList({required bool organizations}) {
+    final request = Object();
+    return (
+      copyWith(
+        mode: organizations ? _Mode.orgInput : _Mode.repoInput,
+        scopeList: _ScopeListMsg(request, const [], '목록 조회 중…'),
+        scopeCursor: -1,
+        input: _newInput(),
+      ),
+      () async {
+        try {
+          final names = await gh.fetchScopeNames(organizations: organizations);
+          return _ScopeListMsg(request, names, '');
+        } catch (e) {
+          return _ScopeListMsg(request, const [], '목록 조회 실패 · $e');
+        }
+      },
+    );
+  }
+
+  List<String> get _matchingScopeNames {
+    final query = input.value.trim().toLowerCase();
+    return [
+      for (final name in scopeList!.names)
+        if (name.toLowerCase().contains(query)) name,
+    ];
+  }
+
   (Model, Cmd?) _onScopeInputKey(String key, KeyMsg msg) {
     switch (key) {
       case 'esc':
         return (copyWith(mode: _Mode.normal, input: _newInput()), null);
+      case 'tab':
+        return _openScopeList(organizations: mode == _Mode.repoInput);
+      case 'up':
+      case 'down':
+        final cursor = (scopeCursor + (key == 'down' ? 1 : -1)).clamp(
+          -1,
+          _matchingScopeNames.length - 1,
+        );
+        return (copyWith(scopeCursor: cursor), null);
       case 'enter':
-        final trimmed = input.value.trim();
+        final trimmed = scopeCursor < 0
+            ? input.value.trim()
+            : _matchingScopeNames[scopeCursor];
         if (trimmed.isEmpty) {
           return (copyWith(mode: _Mode.normal, input: _newInput()), null);
         }
@@ -801,13 +886,23 @@ final class AppModel extends TeaModel {
             input: _newInput(),
             loading: true,
             runners: const [],
+            clearError: true,
+            clearLocalStatusFor: true,
             table: _buildTable(const [], layout, cursor: 0),
             log: [...log, '스코프 변경: ${next.label}'],
           ),
           _fetchRunnersFor(next),
         );
       default:
-        return _editInput(msg);
+        final (edited, cmd) = input.update(msg);
+        final next = edited as TextInputModel;
+        return (
+          copyWith(
+            input: next,
+            scopeCursor: next.value == input.value ? scopeCursor : -1,
+          ),
+          cmd,
+        );
     }
   }
 
@@ -950,7 +1045,7 @@ final class AppModel extends TeaModel {
         );
 
       case 'g':
-        return (copyWith(mode: _Mode.scopeInput, input: _newInput()), null);
+        return _openScopeList(organizations: scope.isOrg);
 
       case 'd':
         if (selected == null) return (this, null);
@@ -1043,6 +1138,7 @@ final class AppModel extends TeaModel {
   @override
   View view() {
     final l = layout;
+    if (mode.isScopeInput) return newView(fitFrame(_scopeView(l), l));
     if (mode == _Mode.help) return newView(fitFrame(_helpView(l), l));
     if (mode == _Mode.labelPicker || mode == _Mode.labelNewInput) {
       return newView(fitFrame(_labelPickerView(l), l));
@@ -1212,6 +1308,22 @@ final class AppModel extends TeaModel {
     return log.length <= n ? log : log.sublist(log.length - n);
   }
 
+  String _scopeView(Layout l) {
+    final names = _matchingScopeNames;
+    final status = scopeList!.status.split('\n').first;
+    final start = (scopeCursor - l.pickerRows + 1).clamp(0, names.length);
+    final tab = mode == _Mode.orgInput ? '[조직]  저장소' : '조직  [저장소]';
+    return [
+      ' 등록 대상 선택 · $tab · Tab 전환',
+      ' ${scopeCursor == -1 ? '▶' : ' '} 검색/직접 입력> ${_renderInput()}',
+      if (status.isNotEmpty) ' $status',
+      if (status.isEmpty && names.isEmpty) ' 검색 결과가 없습니다.',
+      for (var i = start; i < names.length && i < start + l.pickerRows; i++)
+        ' ${i == scopeCursor ? '▶' : ' '} ${names[i]}',
+      ' ↑↓ 선택 · Enter 확정 · Esc 취소 · 직접 입력은 조직명 또는 owner/repo',
+    ].map(l.clip).join('\n');
+  }
+
   String _footerLine(Layout l) {
     switch (mode) {
       case _Mode.confirmDelete:
@@ -1224,11 +1336,6 @@ final class AppModel extends TeaModel {
         return _fg(
           _yellow,
         ).render(l.clip(" '${r?.name}' (id ${r?.id}) 러너를 $howto [y/N]"));
-      case _Mode.scopeInput:
-        return l.clip(
-          ' ${_fg(_cyan).render('scope>')} ${_renderInput()}'
-          '${_fg(_gray).render('   (org 이름 또는 owner/repo · Enter 확정 · Esc 취소)')}',
-        );
       case _Mode.registerInput:
         return l.clip(
           ' ${_fg(_cyan).render('register>')} ${_renderInput()}'
@@ -1237,7 +1344,7 @@ final class AppModel extends TeaModel {
       default:
         return _fg(_gray).render(
           l.clip(
-            ' ↑↓ 이동 · r 갱신 · a 등록 · A 이름지정등록 · l 라벨 · d 해제 · s 서비스 · c/C 정리 · g 스코프 · ? 도움말 · q 종료',
+            ' ↑↓ 이동 · g 대상선택 · a 등록 · A 이름지정등록 · l 라벨 · d 해제 · s 서비스 · c/C 정리 · r 갱신 · ? 도움말 · q 종료',
           ),
         );
     }
@@ -1274,7 +1381,7 @@ final class AppModel extends TeaModel {
         '선택 러너의 _work 정리 — c는 dry-run, C는 실제 삭제 '
             '(scripts/cleanup-work.sh, 이 머신에 설치된 러너만)',
       ),
-      ('g', '스코프 전환 — org 이름(coco-de) 또는 owner/repo 입력'),
+      ('g', '등록 대상 선택 · Tab 조직/저장소 · 검색 또는 직접 입력 · ↑↓ 선택 · Enter 확정'),
       ('q, ctrl+c', '종료'),
     ];
 

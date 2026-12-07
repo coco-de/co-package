@@ -77,15 +77,29 @@ final class GhFailure implements Exception {
 
 /// `gh` CLI를 통한 GitHub Actions runner API 래퍼.
 final class GhClient {
-  const GhClient();
+  const GhClient({this.executable = 'gh'});
+
+  final String executable;
 
   Future<ProcessResult> _gh(List<String> args) =>
-      Process.run('gh', args, runInShell: false);
+      Process.run(executable, args, runInShell: false);
 
   String _errorOf(ProcessResult r) {
     final err = (r.stderr as String).trim();
     final out = (r.stdout as String).trim();
     return err.isNotEmpty ? err : (out.isNotEmpty ? out : 'exit ${r.exitCode}');
+  }
+
+  Future<List<String>> fetchScopeNames({required bool organizations}) async {
+    final r = await _gh([
+      'api',
+      '--paginate',
+      organizations ? 'user/orgs?per_page=100' : 'user/repos?per_page=100',
+      '--jq',
+      organizations ? '.[].login' : '.[].full_name',
+    ]);
+    if (r.exitCode != 0) throw GhFailure(_errorOf(r));
+    return const LineSplitter().convert(r.stdout as String)..sort();
   }
 
   /// 스코프에 등록된 러너 목록 (최대 100대).
