@@ -13,9 +13,13 @@ final class RunnerInfo {
     required this.busy,
     required this.labels,
     required this.customLabels,
+    this.source,
   });
 
+  /// 이 러너를 조회한 조직이나 저장소.
+  final Scope? source;
   final int id;
+  String get key => source == null ? name : '${source!.apiBase}/$id';
   final String name;
   final String os;
 
@@ -37,7 +41,7 @@ final class RunnerInfo {
       if (!customLabels.contains(l)) l,
   };
 
-  factory RunnerInfo.fromJson(Map<String, dynamic> json) {
+  factory RunnerInfo.fromJson(Map<String, dynamic> json, {Scope? source}) {
     final labels = <String>[];
     final customLabels = <String>[];
     for (final l in (json['labels'] as List? ?? const [])) {
@@ -47,6 +51,7 @@ final class RunnerInfo {
       if (l['type'] == 'custom') customLabels.add(name);
     }
     return RunnerInfo(
+      source: source,
       id: json['id'] as int,
       name: json['name'] as String? ?? '?',
       os: json['os'] as String? ?? '?',
@@ -73,6 +78,20 @@ final class GhFailure implements Exception {
 
   @override
   String toString() => message;
+}
+
+final class RunnerOverview {
+  const RunnerOverview(
+    this.runners, {
+    this.repositoryCount = 0,
+    this.warning,
+    this.orgAccessDenied = false,
+  });
+
+  final List<RunnerInfo> runners;
+  final int repositoryCount;
+  final String? warning;
+  final bool orgAccessDenied;
 }
 
 /// `gh` CLI를 통한 GitHub Actions runner API 래퍼.
@@ -102,18 +121,91 @@ final class GhClient {
     return const LineSplitter().convert(r.stdout as String)..sort();
   }
 
-  /// 스코프에 등록된 러너 목록 (최대 100대).
+  Future<List<String>> repositoryNames(String owner) async {
+    final prefix = '${owner.toLowerCase()}/';
+    final names = await fetchScopeNames(organizations: false);
+    return names
+        .where((name) => name.toLowerCase().startsWith(prefix))
+        .toSet()
+        .toList();
+  }
+
   Future<List<RunnerInfo>> fetchRunners(Scope scope) async {
     final r = await _gh([
       'api',
+      '--paginate',
       '${scope.apiBase}/actions/runners?per_page=100',
+      '--jq',
+      '.runners[] | @json',
     ]);
     if (r.exitCode != 0) throw GhFailure(_errorOf(r));
-    final json = jsonDecode(r.stdout as String) as Map<String, dynamic>;
     return [
-      for (final item in (json['runners'] as List? ?? const []))
-        RunnerInfo.fromJson(item as Map<String, dynamic>),
-    ]..sort((a, b) => a.name.compareTo(b.name));
+      for (final line in const LineSplitter().convert(r.stdout as String))
+        RunnerInfo.fromJson(
+          jsonDecode(line) as Map<String, dynamic>,
+          source: scope,
+        ),
+    ]..sort(_compareRunners);
+  }
+
+  static int _compareRunners(RunnerInfo a, RunnerInfo b) {
+    final byName = a.name.compareTo(b.name);
+    return byName == 0 ? a.key.compareTo(b.key) : byName;
+  }
+
+  Future<RunnerOverview> fetchOverview(Scope scope) async {
+    if (!scope.isOrg) return RunnerOverview(await fetchRunners(scope));
+
+    final runners = <RunnerInfo>[];
+    final issues = <String>[];
+    GhFailure? orgError;
+    try {
+      runners.addAll(await fetchRunners(scope));
+    } on GhFailure catch (e) {
+      orgError = e;
+      issues.add(
+        e.message.contains('HTTP 403') ? '조직 러너 접근 거부' : '조직 러너 조회 실패: $e',
+      );
+    }
+
+    List<String> repos;
+    try {
+      repos = await repositoryNames(scope.name);
+    } on GhFailure catch (e) {
+      if (orgError != null) throw GhFailure('조직 러너: $orgError\n저장소 목록: $e');
+      return RunnerOverview(runners, warning: '저장소 목록 조회 실패: $e');
+    }
+
+    final failed = <String, String>{};
+    // 저장소가 많은 조직에서도 동시에 실행하는 gh 프로세스 수를 제한한다.
+    const batchSize = 4;
+    for (var i = 0; i < repos.length; i += batchSize) {
+      await Future.wait(
+        repos.skip(i).take(batchSize).map((repo) async {
+          try {
+            runners.addAll(await fetchRunners(Scope.repo(repo)));
+          } on GhFailure catch (e) {
+            failed[repo] = e.message;
+          }
+        }),
+      );
+    }
+    if (orgError != null && failed.length == repos.length) {
+      throw GhFailure(
+        '조직 러너: $orgError\n조회 가능한 저장소 러너 목록이 없습니다. '
+        '(저장소 ${repos.length}개 확인)${failed.isEmpty ? '' : '\n${failed.keys.first}: ${failed.values.first}'}',
+      );
+    }
+    if (failed.isNotEmpty || orgError != null) {
+      issues.add('저장소 ${repos.length - failed.length}/${repos.length}개 조회');
+    }
+    runners.sort(_compareRunners);
+    return RunnerOverview(
+      runners,
+      repositoryCount: repos.length,
+      warning: issues.isEmpty ? null : issues.join(' · '),
+      orgAccessDenied: orgError?.message.contains('HTTP 403') ?? false,
+    );
   }
 
   /// GitHub 쪽 러너 등록 삭제. 온라인 상태면 GitHub가 422로 거부한다.

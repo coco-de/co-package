@@ -73,13 +73,15 @@ Future<void> main(List<String> args) async {
     ),
   );
   // 자동 새로고침 타이머의 Future.delayed가 isolate를 붙잡아
-  // 종료가 최대 15초 늦어지는 것을 방지.
+  // 종료가 늦어지는 것을 방지.
   exit(0);
 }
 
 Future<void> _printList(Scope scope) async {
   try {
-    final runners = await const GhClient().fetchRunners(scope);
+    final overview = await const GhClient().fetchOverview(scope);
+    final runners = overview.runners;
+    if (overview.warning != null) stderr.writeln(overview.warning);
     stdout.writeln('${scope.label} — ${runners.length}대');
     if (runners.isEmpty) return;
     final nameWidth = runners
@@ -90,7 +92,7 @@ Future<void> _printList(Scope scope) async {
       final status = r.online ? 'online ' : 'offline';
       final busy = r.busy ? 'busy' : 'idle';
       stdout.writeln(
-        '${r.name.padRight(nameWidth)}  $status  $busy  ${r.os.padRight(6)}  ${r.labels.join(',')}',
+        '${r.name.padRight(nameWidth)}  $status  $busy  ${r.os.padRight(6)}  ${scope.isOrg ? '${r.source!.label}  ' : ''}${r.labels.join(',')}',
       );
     }
   } on GhFailure catch (e) {
