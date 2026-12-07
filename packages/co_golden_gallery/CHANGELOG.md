@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.4.0...co_golden_gallery-v0.5.0) (2026-12-07)
+
+### 기능
+
+- CoUI Web 0.197.1과 bloc_signals로 갤러리 검색, 필터, 테마, 이미지 비교 화면을 재구축했습니다. ([#169](https://github.com/coco-de/co-package/pull/169))
+- CoUI 다이얼로그 바깥을 탭하거나 Escape를 누르면 이미지 미리보기가 닫히고 썸네일로 포커스가 돌아갑니다.
+- 생성한 HTML에 브라우저 클라이언트와 CoUI 스타일을 포함합니다.
+
 ## [0.4.0](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.3.1...co_golden_gallery-v0.4.0) (2026-12-03)
 
 
