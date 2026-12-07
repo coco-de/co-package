@@ -97,6 +97,58 @@ esac
     });
   }
 
+  test('a에서 현재 조직을 바로 확정하거나 다른 조직을 선택해 등록한다', () async {
+    for (final name in ['original', 'other-org']) {
+      final load = key(KeyCode.rune, 'a')!;
+      send((await load())!);
+      if (name != 'original') {
+        send(PasteMsg('other'));
+        key(KeyCode.down);
+      }
+      final register = withTempConfig(() => key(KeyCode.enter))!;
+      expect((await register() as ExecMsg).args.take(2), ['--org', name]);
+      expect(model.scope.name, name);
+    }
+  });
+
+  test('a에서 Tab으로 저장소를 고르거나 직접 입력하고 Esc로 취소한다', () async {
+    key(KeyCode.rune, 'a');
+    final loadRepos = key(KeyCode.tab)!;
+    send((await loadRepos())!);
+    expect(key(KeyCode.enter), isNull);
+    send(PasteMsg('team/'));
+    expect(key(KeyCode.enter), isNull);
+    key(KeyCode.escape);
+    expect(model.scope.name, 'original');
+    expect(config.existsSync(), isFalse);
+
+    key(KeyCode.rune, 'a');
+    key(KeyCode.tab);
+    send(PasteMsg('team/private'));
+    final register = withTempConfig(() => key(KeyCode.enter))!;
+    expect((await register() as ExecMsg).args.take(2), [
+      '--repo',
+      'team/private',
+    ]);
+  });
+
+  test('조직 조회 403 화면에서 a로 저장소 러너를 등록한다', () async {
+    model = model.copyWith(error: 'gh: Forbidden (HTTP 403)');
+    expect(model.view().content, contains('a로 저장소'));
+    final load = key(KeyCode.rune, 'a')!;
+    send((await load())!);
+    expect(model.view().content, contains('[저장소]'));
+    send(PasteMsg('MOBILE'));
+    key(KeyCode.down);
+    final register = withTempConfig(() => key(KeyCode.enter))!;
+    expect((await register() as ExecMsg).args.take(2), [
+      '--repo',
+      'other-org/mobile',
+    ]);
+    expect(model.scope.apiBase, 'repos/other-org/mobile');
+    expect(model.error, isNull);
+  });
+
   test('조회 실패 후에도 직접 입력하거나 취소할 수 있다', () async {
     File('${tmp.path}/gh').deleteSync();
     final load = key(KeyCode.rune, 'g')!;
