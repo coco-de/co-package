@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:characters/characters.dart';
 import 'package:dart_tui/dart_tui.dart';
@@ -23,9 +24,9 @@ Style _fg(int c) => const Style().foregroundColor256(c);
 
 // ─── 메시지 ─────────────────────────────────────────────────────────────────
 final class _RunnersLoadedMsg extends Msg {
-  _RunnersLoadedMsg(this.scope, this.runners);
+  _RunnersLoadedMsg(this.scope, this.overview);
   final Scope scope;
-  final List<RunnerInfo> runners;
+  final RunnerOverview overview;
 }
 
 final class _RunnersFailedMsg extends Msg {
@@ -45,13 +46,13 @@ final class _ScopeListMsg extends Msg {
 }
 
 final class _LocalStatusMsg extends Msg {
-  _LocalStatusMsg(this.scope, this.runnerName, this.status);
+  _LocalStatusMsg(this.scope, this.runnerKey, this.status);
   final Scope scope;
 
-  /// 조회 대상이었던 러너 이름(=조회를 낸 시점의 커서 러너). 목록이 비어
+  /// 조회 대상이었던 러너 키(=조회를 낸 시점의 커서 러너). 목록이 비어
   /// 대상이 없었으면 null. 응답이 도착했을 때 커서가 이미 다른 러너로
   /// 옮겨갔는지 판별하는 데 쓴다.
-  final String? runnerName;
+  final String? runnerKey;
   final LocalStatus status;
 }
 
@@ -63,7 +64,7 @@ final class _LogMsg extends Msg {
 final class _RefreshTickMsg extends Msg {}
 
 /// `s`로 시작한 svc.sh 시퀀스가 끝났음 — [AppModel.svcBusy]를 푸는 유일한
-/// 신호다. 상태 조회([_LocalStatusMsg])로 풀면 커서 이동이나 15초 자동 갱신이
+/// 신호다. 상태 조회([_LocalStatusMsg])로 풀면 커서 이동이나 자동 갱신이
 /// 실행 도중에 플래그를 풀어, 재진입 방지가 무력화된다.
 final class _SvcDoneMsg extends Msg {}
 
@@ -110,6 +111,7 @@ final class AppModel extends Model {
     required this.local,
     this.gh = const GhClient(),
     this.runners = const [],
+    this.overview,
     TableModel? table,
     SpinnerModel? spinner,
     this.loading = true,
@@ -138,6 +140,7 @@ final class AppModel extends Model {
   final Scope scope;
   final LocalRunner local;
   final GhClient gh;
+  final RunnerOverview? overview;
   final List<RunnerInfo> runners;
   final TableModel table;
   final SpinnerModel spinner;
@@ -147,7 +150,7 @@ final class AppModel extends Model {
   /// 커서가 가리키는 러너의 로컬 상태 — 이 머신에 설치돼 있지 않으면 빈 상태.
   final LocalStatus localStatus;
 
-  /// [localStatus]가 설명하는 러너 이름. 커서를 옮긴 직후처럼 이 값이 커서
+  /// [localStatus]가 설명하는 러너 키. 커서를 옮긴 직후처럼 이 값이 커서
   /// 러너와 어긋나 있으면 [_localLine]이 이전 러너의 상태를 새 러너 이름 옆에
   /// 붙여 보여주지 않는다 — 그 착시가 이 화면의 오해를 만든다.
   final String? localStatusFor;
@@ -183,6 +186,8 @@ final class AppModel extends Model {
     Scope? scope,
     LocalRunner? local,
     List<RunnerInfo>? runners,
+    RunnerOverview? overview,
+    bool clearOverview = false,
     TableModel? table,
     SpinnerModel? spinner,
     bool? loading,
@@ -210,6 +215,7 @@ final class AppModel extends Model {
     local: local ?? this.local,
     gh: gh,
     runners: runners ?? this.runners,
+    overview: clearOverview ? null : overview ?? this.overview,
     table: table ?? this.table,
     spinner: spinner ?? this.spinner,
     loading: loading ?? this.loading,
@@ -230,7 +236,7 @@ final class AppModel extends Model {
         : const {},
     picker: clearPicker ? null : (picker ?? this.picker),
     labelTarget: clearLabelTarget ? null : (labelTarget ?? this.labelTarget),
-    lastUpdated: lastUpdated ?? this.lastUpdated,
+    lastUpdated: scope == null ? lastUpdated ?? this.lastUpdated : lastUpdated,
     width: width ?? this.width,
     height: height ?? this.height,
     svcBusy: svcBusy ?? this.svcBusy,
@@ -245,8 +251,10 @@ final class AppModel extends Model {
   /// 로컬 전용 조작(`s`·`c`/`C`·`d`)이 공유하는 관문이다. 목록에는 다른
   /// 머신의 러너도 함께 뜨므로, 여기서 null이면 아무 명령도 실행하지 않는다.
   String? get selectedLocalDir {
-    final name = selected?.name;
-    return name == null ? null : local.findDirFor(name, scope: scope);
+    final runner = selected;
+    return runner == null
+        ? null
+        : local.findDirFor(runner.name, scope: runner.source ?? scope);
   }
 
   // ─── 테이블 구성 ──────────────────────────────────────────────────────────
@@ -259,6 +267,7 @@ final class AppModel extends Model {
     List<RunnerInfo> runners,
     Layout layout, {
     required int cursor,
+    bool showSource = false,
   }) {
     final rows = [
       for (final r in runners)
@@ -267,7 +276,10 @@ final class AppModel extends Model {
           r.name,
           r.busy ? 'busy' : 'idle',
           r.os,
-          r.labels.join(','),
+          [
+            if (showSource && r.source != null) r.source!.label,
+            if (r.labels.isNotEmpty) r.labels.join(','),
+          ].join(' · '),
         ],
     ];
     return TableModel(
@@ -276,7 +288,10 @@ final class AppModel extends Model {
         TableColumn(title: 'NAME', width: layout.nameColumnWidth),
         const TableColumn(title: 'JOB', width: 5),
         const TableColumn(title: 'OS', width: 6),
-        TableColumn(title: 'LABELS', width: layout.labelColumnWidth),
+        TableColumn(
+          title: showSource ? 'SCOPE / LABELS' : 'LABELS',
+          width: layout.labelColumnWidth,
+        ),
       ],
       rows: rows,
       height: layout.tableRows,
@@ -303,7 +318,7 @@ final class AppModel extends Model {
   // 클로저가 이전 모델 인스턴스의 scope를 캡처하면 안 되기 때문.
   Cmd _fetchRunnersFor(Scope target) => () async {
     try {
-      return _RunnersLoadedMsg(target, await gh.fetchRunners(target));
+      return _RunnersLoadedMsg(target, await gh.fetchOverview(target));
     } catch (e) {
       return _RunnersFailedMsg(target, '$e');
     }
@@ -316,25 +331,35 @@ final class AppModel extends Model {
   /// 설치되지 않음'으로 표시한다.
   ///
   /// 대상은 이 커맨드를 만드는 시점의 커서 러너로 고정된다. 응답이 늦게
-  /// 도착했을 때 커서가 어디로 옮겨갔는지는 [_LocalStatusMsg.runnerName]으로
+  /// 도착했을 때 커서가 어디로 옮겨갔는지는 [_LocalStatusMsg.runnerKey]으로
   /// 판별한다.
   Cmd _fetchLocal() {
-    final name = selected?.name;
-    if (name == null) {
+    final runner = selected;
+    if (runner == null) {
       return () async =>
           _LocalStatusMsg(scope, null, LocalStatus.empty(local.dir));
     }
     final dir = selectedLocalDir;
     if (dir == null) {
-      return () async =>
-          _LocalStatusMsg(scope, name, LocalStatus.empty(local.dirFor(name)));
+      return () async => _LocalStatusMsg(
+        scope,
+        runner.key,
+        LocalStatus.empty(local.dirFor(runner.name)),
+      );
     }
     return () async =>
-        _LocalStatusMsg(scope, name, await local.withDir(dir).status());
+        _LocalStatusMsg(scope, runner.key, await local.withDir(dir).status());
   }
 
   Cmd _refreshTimer() =>
       tick(const Duration(seconds: 15), (_) => _RefreshTickMsg());
+
+  bool get _refreshDue {
+    final last = lastUpdated;
+    if (!scope.isOrg || last == null) return true;
+    final seconds = math.max(60, ((overview?.repositoryCount ?? 0) + 2) * 2);
+    return DateTime.now().difference(last).inSeconds >= seconds;
+  }
 
   /// 이 머신 러너들의 plist에 KeepAlive를 심는다 — 이미 실행 중인 러너도
   /// 포함해 무중단으로([LocalRunner.hardenAllInstalled] 참고).
@@ -382,7 +407,7 @@ final class AppModel extends Model {
   /// [dir]에 설치된 러너의 서비스를 토글한다 (`s`).
   ///
   /// 실행할 서브커맨드는 화면의 [localStatus]가 아니라 이 커맨드 안에서 상태를
-  /// 새로 조회해 정한다. [localStatus]는 15초 주기 폴링 결과라, 커서를 막
+  /// 새로 조회해 정한다. [localStatus]는 주기적인 폴링 결과라, 커서를 막
   /// 옮겼거나 그 사이 러너가 죽었으면 stop/start를 거꾸로 실행하게 된다.
   ///
   /// 한 단계가 실패하면 이후 단계는 건너뛴다. (단순히 각 서브커맨드를 개별
@@ -443,7 +468,7 @@ final class AppModel extends Model {
 
   Cmd _deleteRunner(RunnerInfo r) => () async {
     try {
-      await gh.deleteRunner(scope, r.id);
+      await gh.deleteRunner(r.source ?? scope, r.id);
       return _LogMsg(['러너 해제 완료: ${r.name} (id ${r.id})']);
     } catch (e) {
       return _LogMsg([
@@ -458,12 +483,15 @@ final class AppModel extends Model {
   /// register-runner.sh가 이미 등록된 러너로 오인해 재등록을 건너뛴다. 로컬
   /// 러너는 remove-runner.sh로 서비스 중지 + GitHub 해제 + 로컬 구성 정리까지
   /// 한 번에 처리한다.
-  (List<String> logLines, Cmd? cmd) _removeLocalScript(String dir) {
+  (List<String> logLines, Cmd? cmd) _removeLocalScript(
+    String dir,
+    Scope source,
+  ) {
     final script = LocalRunner.findScript('remove-runner.sh');
     if (script == null) {
       return (const ['remove-runner.sh를 찾지 못했습니다. co_arc 설치를 확인하세요.'], null);
     }
-    final args = removeArgs(scope, dir);
+    final args = removeArgs(source, dir);
     return (
       ['\$ remove-runner.sh ${args.join(' ')}'],
       execProcess(
@@ -504,7 +532,7 @@ final class AppModel extends Model {
         _mutateLabels(
           '커스텀 라벨 전체 삭제',
           r,
-          () => gh.setRunnerLabels(scope, r.id, const []),
+          () => gh.setRunnerLabels(r.source ?? scope, r.id, const []),
         ),
       );
     }
@@ -513,7 +541,7 @@ final class AppModel extends Model {
       _mutateLabels(
         '라벨 적용: ${labels.join(', ')}',
         r,
-        () => gh.setRunnerLabels(scope, r.id, labels),
+        () => gh.setRunnerLabels(r.source ?? scope, r.id, labels),
       ),
     );
   }
@@ -659,7 +687,12 @@ final class AppModel extends Model {
           copyWith(
             width: width,
             height: height,
-            table: _buildTable(runners, next, cursor: table.cursor),
+            table: _buildTable(
+              runners,
+              next,
+              cursor: table.cursor,
+              showSource: scope.isOrg,
+            ),
             // 열려 있는 피커도 새 높이로 다시 만든다. 생성 시점 높이를 그대로
             // 두면 창을 줄였을 때 항목이 화면 밖으로 넘쳐 프레임이 밀린다.
             picker: p == null ? null : _resizePicker(p, next.pickerRows),
@@ -671,12 +704,22 @@ final class AppModel extends Model {
           () => clearScreen(),
         );
 
-      case _RunnersLoadedMsg(:final scope, :final runners):
+      case _RunnersLoadedMsg(:final scope, :final overview):
         // 스코프 전환 직전에 나간 요청의 늦은 응답은 무시
         if (scope.apiBase != this.scope.apiBase) return (this, null);
+        final rows = overview.runners;
+        final selectedKey = selected?.key;
+        final index = rows.indexWhere((row) => row.key == selectedKey);
         final next = copyWith(
-          runners: runners,
-          table: _buildTable(runners, layout, cursor: table.cursor),
+          runners: rows,
+          overview: overview,
+          mode: mode == _Mode.confirmDelete && index < 0 ? _Mode.normal : mode,
+          table: _buildTable(
+            rows,
+            layout,
+            cursor: index < 0 ? table.cursor : index,
+            showSource: scope.isOrg,
+          ),
           loading: false,
           clearError: true,
           lastUpdated: DateTime.now(),
@@ -685,12 +728,24 @@ final class AppModel extends Model {
         // 러너가 바뀌었으면 그 러너의 로컬 상태를 조회한다.
         return (
           next,
-          next.selected?.name != localStatusFor ? next._fetchLocal() : null,
+          next.selected?.key != localStatusFor ? next._fetchLocal() : null,
         );
 
       case _RunnersFailedMsg(:final scope, :final error):
         if (scope.apiBase != this.scope.apiBase) return (this, null);
-        return (copyWith(loading: false, error: error), null);
+        return (
+          copyWith(
+            loading: false,
+            error: error,
+            lastUpdated: DateTime.now(),
+            runners: const [],
+            clearOverview: true,
+            clearLocalStatusFor: true,
+            table: _buildTable(const [], layout, cursor: 0),
+            mode: mode == _Mode.confirmDelete ? _Mode.normal : mode,
+          ),
+          null,
+        );
 
       case _ScopeListMsg():
         if (!mode.isScopeInput || msg.request != scopeList?.request) {
@@ -698,21 +753,20 @@ final class AppModel extends Model {
         }
         return (copyWith(scopeList: msg), null);
 
-      case _LocalStatusMsg(:final scope, :final runnerName, :final status):
+      case _LocalStatusMsg(:final scope, :final runnerKey, :final status):
         // 커서가 이미 다른 러너로 옮겨간 뒤 도착한 늦은 응답은 버린다 — 그
         // 러너의 조회는 커서 이동 시점에 따로 나가 있다.
-        if (scope.apiBase != this.scope.apiBase ||
-            runnerName != selected?.name) {
+        if (scope.apiBase != this.scope.apiBase || runnerKey != selected?.key) {
           return (this, null);
         }
         return (
           copyWith(
             localStatus: status,
-            localStatusFor: runnerName,
+            localStatusFor: runnerKey,
             // 대상 러너가 없었으면(목록이 빈 스코프) 이전 러너 이름을 남기지
             // 않는다. 남겨두면 그 러너로 돌아왔을 때 재조회 없이 빈 상태를
             // 그 이름에 붙여 '설치되지 않음'으로 오표시한다.
-            clearLocalStatusFor: runnerName == null,
+            clearLocalStatusFor: runnerKey == null,
           ),
           null,
         );
@@ -730,7 +784,7 @@ final class AppModel extends Model {
         );
 
       case _RefreshTickMsg():
-        final fetch = (mode == _Mode.normal && !loading)
+        final fetch = (mode == _Mode.normal && !loading && _refreshDue)
             ? batch([_fetchRunners(), _fetchLocal()])
             : null;
         return (
@@ -840,7 +894,10 @@ final class AppModel extends Model {
           // 이 머신의 러너라도 추적 대상이 아니면 로컬 정리를 건너뛰게 된다.
           final localDir = selectedLocalDir;
           if (localDir != null) {
-            final (lines, cmd) = _removeLocalScript(localDir);
+            final (lines, cmd) = _removeLocalScript(
+              localDir,
+              target.source ?? scope,
+            );
             return (
               copyWith(
                 mode: _Mode.normal,
@@ -897,14 +954,9 @@ final class AppModel extends Model {
       ),
       () async {
         try {
-          final names = await gh.fetchScopeNames(organizations: owner == null);
-          final prefix = '${owner?.toLowerCase()}/';
           final candidates = owner == null
-              ? names
-              : [
-                  for (final name in names)
-                    if (name.toLowerCase().startsWith(prefix)) name,
-                ];
+              ? await gh.fetchScopeNames(organizations: true)
+              : await gh.repositoryNames(owner);
           return _ScopeListMsg(request, owner, candidates, '');
         } catch (e) {
           return _ScopeListMsg(request, owner, const [], '목록 조회 실패 · $e');
@@ -922,7 +974,9 @@ final class AppModel extends Model {
   }
 
   bool get _orgAccessDenied =>
-      scope.isOrg && (error?.contains('HTTP 403') ?? false);
+      scope.isOrg &&
+      ((overview?.orgAccessDenied ?? false) ||
+          (error?.contains('HTTP 403') ?? false));
 
   Scope? _pickerTarget(String value) {
     final organizations = scopeList!.organizations;
@@ -957,6 +1011,7 @@ final class AppModel extends Model {
     loading: true,
     runners: const [],
     clearError: true,
+    clearOverview: true,
     clearLocalStatusFor: true,
     table: _buildTable(const [], layout, cursor: 0),
     log: [...log, '스코프 변경: ${target.label}'],
@@ -1286,14 +1341,21 @@ final class AppModel extends Model {
         ),
       );
     } else if (runners.isEmpty && !loading) {
-      b.writeln(_fg(_gray).render(l.clip(' 등록된 러너가 없습니다. a를 눌러 이 머신을 등록하세요.')));
+      b.writeln(
+        _fg(_gray).render(l.clip(' 조회한 범위에 등록된 러너가 없습니다. a를 눌러 이 머신을 등록하세요.')),
+      );
     } else {
       b.writeln(table.view().content);
     }
 
     if (l.showSpacers) b.writeln();
     b.writeln(_localLine(l));
-    b.writeln(_fg(_gray).render('─' * l.contentWidth));
+    final warning = overview?.warning;
+    b.writeln(
+      warning == null
+          ? _fg(_gray).render('─' * l.contentWidth)
+          : _fg(_yellow).render(l.clip(' $warning')),
+    );
     for (final line in _logTail(l.logLines)) {
       b.writeln(_fg(_gray).render(l.clip(' $line')));
     }
@@ -1323,10 +1385,14 @@ final class AppModel extends Model {
     final r = selected;
     if (r == null) return l.clip(' 로컬: ${_fg(_gray).render('(러너 없음)')}');
 
-    final name = const Style().bold().render(r.name);
+    final name = const Style().bold().render(
+      scope.isOrg && r.source != null
+          ? '${r.name} (${r.source!.label})'
+          : r.name,
+    );
     // 아직 이 러너의 상태를 조회하지 못했다면(커서 이동 직후) 이전 러너의
     // 상태를 이 이름 옆에 붙이지 않는다.
-    if (localStatusFor != r.name) {
+    if (localStatusFor != r.key) {
       return l.clip(' 로컬: $name · ${_fg(_gray).render('확인 중…')}');
     }
 
@@ -1392,7 +1458,12 @@ final class AppModel extends Model {
     }
 
     if (l.showSpacers) b.writeln();
-    b.writeln(_fg(_gray).render('─' * l.contentWidth));
+    final warning = overview?.warning;
+    b.writeln(
+      warning == null
+          ? _fg(_gray).render('─' * l.contentWidth)
+          : _fg(_yellow).render(l.clip(' $warning')),
+    );
     b.write(
       mode == _Mode.labelNewInput
           ? l.clip(
@@ -1491,7 +1562,7 @@ final class AppModel extends Model {
   String _helpView(Layout l) {
     const rows = <(String, String)>[
       ('↑/↓, j/k', '러너 선택 이동'),
-      ('r', 'GitHub 러너 목록 + 로컬 상태 새로고침 (15초마다 자동)'),
+      ('r', '러너 목록과 로컬 상태 갱신 (저장소 15초, 조직 1분 이상)'),
       ('a', '등록할 조직/저장소 선택 · Tab 전환 · Space 저장소 복수 선택 · Enter 등록 · Esc 취소'),
       (
         'A',

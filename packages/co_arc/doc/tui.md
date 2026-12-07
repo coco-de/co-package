@@ -7,11 +7,11 @@ GitHub 조회는 `gh` CLI, 등록/정리는 이 패키지의 [`scripts/`](../scr
 ```
  co-arc runners   org coco-de · 3대 (온라인 2) · 14:02:31 갱신
 
- ST    │ NAME                       │ JOB   │ OS     │ LABELS
+ ST    │ NAME                       │ JOB   │ OS     │ SCOPE / LABELS
  ──────┼────────────────────────────┼───────┼────────┼──────────────────────
-›● on  │ cody-macbook-local         │ busy  │ macos  │ self-hosted,macos,flutter
- ● on  │ mini-runner-01             │ idle  │ macos  │ self-hosted,macos,flutter
- ○ off │ old-laptop                 │ idle  │ macos  │ self-hosted,macos
+›● on  │ cody-macbook-local         │ busy  │ macos  │ org coco-de · self-hosted,macos,flutter
+ ● on  │ mini-runner-01             │ idle  │ macos  │ repo coco-de/app · self-hosted,macos,flutter
+ ○ off │ old-laptop                 │ idle  │ macos  │ repo coco-de/web · self-hosted,macos
 
  로컬: cody-macbook-local · listener 실행 중 · launchd 등록됨 · _work 3.2G
  ────────────────────────────────────────────────────────────────────────
@@ -75,9 +75,11 @@ dart pub get
 dart run co_arc:coarc
 ```
 
+조직 화면과 `coarc list --org <조직>`은 조직 러너와 현재 계정이 접근 가능한 조직 저장소의 러너를 함께 표시합니다. `org`와 `repo`는 각 러너의 등록 위치입니다. 일부 조회가 거부되면 성공한 목록과 조회 범위를 표시합니다.
+
 ## 사전 준비
 
-- **gh CLI** 로그인 필수. org 스코프 조회/해제에는 `admin:org`가 필요합니다:
+- **gh CLI** 로그인 필수. 조직 자체에 등록된 러너를 관리하려면 `admin:org`가 필요합니다:
   `gh auth refresh -h github.com -s admin:org`
 - repo 스코프는 해당 레포 admin 권한(`repo` 스코프)이면 됩니다.
 
@@ -86,7 +88,7 @@ dart run co_arc:coarc
 | 키 | 동작 |
 |---|---|
 | `↑`/`↓`, `j`/`k` | 러너 선택 |
-| `r` | 새로고침 (15초마다 자동) |
+| `r` | 즉시 새로고침 (자동 갱신은 저장소 15초, 조직 1분 이상이며 저장소 수에 따라 조정) |
 | `a` | 등록할 조직을 선택하거나, 조직에 커서를 두고 `Tab`을 눌러 그 조직의 저장소를 엽니다. 저장소 하나는 `Enter`, 여러 곳은 `Space`로 체크한 뒤 `Enter`로 등록합니다. 검색 중에도 체크를 유지합니다. 탭 전환·취소 시 체크가 초기화됩니다. 각 저장소에 별도 러너를 순서대로 설치하며, 실패하면 중단하고 남은 저장소를 표시합니다. 조직 러너 조회가 403이면 해당 조직의 저장소 탭에서 시작합니다. |
 | `A` | 이름/라벨을 직접 입력해 등록 — `이름 라벨1,라벨2,...` 형식 (빈 입력은 현재 대상에 자동 이름으로 등록). 같은 스코프에 이름이 이미 있으면 `-2`, `-3` ...으로 자동 회피 |
 | `l` | 선택 러너의 커스텀 라벨 편집 — **라벨 피커**를 연다. 스코프의 러너들이 이미 쓰는 라벨이 체크박스로 뜨고, 대상 러너의 라벨은 체크된 채로 시작한다. `↑↓`/`jk` 이동, `space`/`x` 토글, `a` 전체 토글, `n` 새 라벨 입력(CSV로 여러 개 한 번에), `Enter` 적용, `Esc` 취소. 체크한 집합이 그대로 커스텀 라벨이 된다. `self-hosted` 등 read-only 라벨은 편집 불가라 목록에 뜨지 않는다 |
