@@ -124,8 +124,7 @@ void main() {
             );
           }
         }
-        expect(html, contains('aria-label="디자인 비교 모드"'));
-        expect(html, contains('aria-label="구현 화면 투명도"'));
+        expect(html, contains('aria-haspopup="dialog"'));
       }
     },
   );
