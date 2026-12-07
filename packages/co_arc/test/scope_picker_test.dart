@@ -53,26 +53,21 @@ esac
 
   for (final org in [true, false]) {
     test('${org ? "조직" : "저장소"} 선택 후 러너 등록 인자를 구성한다', () async {
-      final loadOrgs = key(KeyCode.rune, 'g')!;
-      if (org) {
-        send((await loadOrgs())!);
-      } else {
-        final loadRepos = key(KeyCode.tab)!;
-        send((await loadRepos())!);
-        send((await loadOrgs())!); // 탭을 바꾸기 전 보낸 요청의 늦은 응답
-      }
-      send(PasteMsg(org ? 'OTHER' : 'MOBILE'));
-      key(KeyCode.down);
       final target = org ? 'other-org' : 'other-org/mobile';
-      expect(model.view().content, contains('▶ $target'));
-      withTempConfig(() => key(KeyCode.enter));
+      if (org) {
+        final load = key(KeyCode.rune, 'g')!;
+        send((await load())!);
+        send(PasteMsg('OTHER'));
+        key(KeyCode.down);
+        withTempConfig(() => key(KeyCode.enter));
+        expect(
+          jsonDecode(config.readAsStringSync())['scope'],
+          model.scope.toJson(),
+        );
+      } else {
+        model = model.copyWith(scope: Scope.repo(target));
+      }
       expect(model.scope.name, target);
-      expect(model.scope.isOrg, org);
-      expect(
-        jsonDecode(config.readAsStringSync())['scope'],
-        model.scope.toJson(),
-      );
-
       final occupied = Directory('${tmp.path}/builder')..createSync();
       File('${occupied.path}/.runner').writeAsStringSync(
         jsonEncode({
@@ -96,6 +91,74 @@ esac
       ]);
     });
   }
+
+  test('현재 대상이 저장소여도 g는 조직만 조회하고 owner/repo 입력을 거부한다', () async {
+    model = model.copyWith(scope: const Scope.repo('team/docs'));
+    final load = key(KeyCode.rune, 'g')!;
+    send((await load())!);
+    expect(model.view().content, contains('조직 선택'));
+    expect(model.view().content, contains('other-org'));
+    expect(model.view().content, isNot(contains('Tab 전환')));
+    expect(key(KeyCode.tab), isNull);
+    send(PasteMsg('other-org/mobile'));
+    expect(key(KeyCode.enter), isNull);
+    expect(model.scope.name, 'team/docs');
+    expect(config.existsSync(), isFalse);
+  });
+
+  for (final exitCode in [0, 1]) {
+    test('체크한 같은 조직 저장소를 순서대로 등록한다 (첫 등록 exit $exitCode)', () async {
+      final loadOrgs = key(KeyCode.rune, 'a')!;
+      send(PasteMsg('other-org'));
+      final loadRepos = key(KeyCode.tab)!;
+      send((await loadRepos())!);
+      send((await loadOrgs())!); // 이전 탭의 늦은 응답
+      expect(model.view().content, isNot(contains('team/docs')));
+      key(KeyCode.down);
+      key(KeyCode.space); // mobile
+      key(KeyCode.space); // 해제
+      key(KeyCode.space); // 다시 체크
+      send(PasteMsg('web')); // 검색을 바꿔도 앞서 체크한 저장소 유지
+      key(KeyCode.down);
+      key(KeyCode.space); // web
+      expect(model.view().content, contains('2개 선택'));
+      final start = key(KeyCode.enter)!;
+      final first = await start() as ExecMsg;
+      expect(first.args.take(2), ['--repo', 'other-org/mobile']);
+      final continuation = withTempConfig(
+        () => send(first.onExit!(exitCode)!),
+      )!;
+      if (exitCode != 0) {
+        expect(model.log.last, contains('미실행: other-org/web'));
+        expect(await continuation(), isNot(isA<ExecMsg>()));
+        return;
+      }
+      final second = await continuation() as ExecMsg;
+      expect(second.args.take(2), ['--repo', 'other-org/web']);
+      withTempConfig(() => send(second.onExit!(0)!));
+      expect(model.log, contains('repo other-org/mobile 등록 완료'));
+      expect(model.log, contains('repo other-org/web 등록 완료'));
+    });
+  }
+
+  test('다른 조직 직접 입력 차단, 취소 후 체크 초기화', () async {
+    model = model.copyWith(scope: const Scope.org('other-org'));
+    key(KeyCode.rune, 'a');
+    final load = key(KeyCode.tab)!;
+    send((await load())!);
+    send(PasteMsg('team/docs'));
+    expect(key(KeyCode.enter), isNull);
+    key(KeyCode.escape);
+    key(KeyCode.rune, 'a');
+    final again = key(KeyCode.tab)!;
+    send((await again())!);
+    key(KeyCode.down);
+    key(KeyCode.space);
+    expect(model.checkedRepos, hasLength(1));
+    key(KeyCode.escape);
+    expect(model.checkedRepos, isEmpty);
+    expect(config.existsSync(), isFalse);
+  });
 
   test('등록 실패로 정리한 디렉토리를 추적 설정에 저장하지 않는다', () async {
     for (final code in [1, 0]) {
@@ -138,16 +201,19 @@ esac
 
     key(KeyCode.rune, 'a');
     key(KeyCode.tab);
-    send(PasteMsg('team/private'));
+    send(PasteMsg('original/private'));
     final register = withTempConfig(() => key(KeyCode.enter))!;
     expect((await register() as ExecMsg).args.take(2), [
       '--repo',
-      'team/private',
+      'original/private',
     ]);
   });
 
   test('조직 조회 403 화면에서 a로 저장소 러너를 등록한다', () async {
-    model = model.copyWith(error: 'gh: Forbidden (HTTP 403)');
+    model = model.copyWith(
+      scope: const Scope.org('other-org'),
+      error: 'gh: Forbidden (HTTP 403)',
+    );
     expect(model.view().content, contains('a로 저장소'));
     final load = key(KeyCode.rune, 'a')!;
     send((await load())!);
@@ -174,8 +240,8 @@ esac
     expect(config.existsSync(), isFalse);
 
     key(KeyCode.rune, 'g');
-    send(PasteMsg('team/private-repo'));
+    send(PasteMsg('team'));
     withTempConfig(() => key(KeyCode.enter));
-    expect(model.scope.apiBase, 'repos/team/private-repo');
+    expect(model.scope.apiBase, 'orgs/team');
   });
 }

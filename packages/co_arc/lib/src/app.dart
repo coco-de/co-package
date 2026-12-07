@@ -36,8 +36,9 @@ final class _RunnersFailedMsg extends Msg {
 
 /// 같은 탭을 다시 열었을 때도 이전 요청의 응답을 구분한다.
 final class _ScopeListMsg extends Msg {
-  _ScopeListMsg(this.request, this.organizations, this.names, this.status);
-  final bool organizations;
+  _ScopeListMsg(this.request, this.owner, this.names, this.status);
+  final String? owner;
+  bool get organizations => owner == null;
   final Object request;
   final List<String> names;
   final String status;
@@ -67,7 +68,13 @@ final class _RefreshTickMsg extends Msg {}
 final class _SvcDoneMsg extends Msg {}
 
 final class _ScriptExitMsg extends Msg {
-  _ScriptExitMsg(this.label, this.exitCode, {this.registeredDir});
+  _ScriptExitMsg(
+    this.label,
+    this.exitCode, {
+    this.registeredDir,
+    this.remaining = const [],
+  });
+  final List<Scope> remaining;
   final String? registeredDir;
   final String label;
   final int exitCode;
@@ -114,6 +121,7 @@ final class AppModel extends Model {
     TextInputModel? input,
     this.scopeList,
     this.scopeCursor = -1,
+    this.checkedRepos = const {},
     this.picker,
     this.labelTarget,
     this.lastUpdated,
@@ -154,6 +162,7 @@ final class AppModel extends Model {
 
   /// -1은 직접 입력 행, 나머지는 검색 결과의 인덱스.
   final int scopeCursor;
+  final Set<String> checkedRepos;
 
   /// 라벨 피커(`l`)의 체크박스 목록 — 피커 밖에서는 null.
   final MultiSelectModel? picker;
@@ -187,6 +196,7 @@ final class AppModel extends Model {
     TextInputModel? input,
     _ScopeListMsg? scopeList,
     int? scopeCursor,
+    Set<String>? checkedRepos,
     MultiSelectModel? picker,
     bool clearPicker = false,
     RunnerInfo? labelTarget,
@@ -215,6 +225,9 @@ final class AppModel extends Model {
         ? scopeList ?? this.scopeList
         : null,
     scopeCursor: scopeCursor ?? this.scopeCursor,
+    checkedRepos: (mode ?? this.mode) == _Mode.registerScopeInput
+        ? checkedRepos ?? this.checkedRepos
+        : const {},
     picker: clearPicker ? null : (picker ?? this.picker),
     labelTarget: clearLabelTarget ? null : (labelTarget ?? this.labelTarget),
     lastUpdated: lastUpdated ?? this.lastUpdated,
@@ -568,6 +581,7 @@ final class AppModel extends Model {
   (List<String> logLines, Cmd? cmd) _registerScript({
     String? name,
     String? labels,
+    List<Scope> remaining = const [],
   }) {
     final script = LocalRunner.findScript('register-runner.sh');
     if (script == null) {
@@ -596,8 +610,12 @@ final class AppModel extends Model {
         script,
         args,
         inheritStdio: true,
-        onExit: (code) =>
-            _ScriptExitMsg('register-runner.sh', code, registeredDir: dir),
+        onExit: (code) => _ScriptExitMsg(
+          'register-runner.sh',
+          code,
+          registeredDir: dir,
+          remaining: remaining,
+        ),
       ),
     );
   }
@@ -720,7 +738,12 @@ final class AppModel extends Model {
           batch([fetch, _refreshTimer()]),
         );
 
-      case _ScriptExitMsg(:final label, :final exitCode, :final registeredDir):
+      case _ScriptExitMsg(
+        :final label,
+        :final exitCode,
+        :final registeredDir,
+        :final remaining,
+      ):
         final nextLocal = exitCode == 0 && registeredDir != null
             ? local.withDir(registeredDir)
             : local;
@@ -733,9 +756,20 @@ final class AppModel extends Model {
         }
         final next = copyWith(
           local: nextLocal,
-          log: [...log, '\$ $label → exit $exitCode'],
+          log: [
+            ...log,
+            if (registeredDir != null)
+              '${scope.label} 등록 ${exitCode == 0 ? "완료" : "실패 (exit $exitCode)"}'
+            else
+              '\$ $label → exit $exitCode',
+            if (exitCode != 0 && remaining.isNotEmpty)
+              '미실행: ${remaining.map((s) => s.name).join(", ")}',
+          ],
           loading: true,
         );
+        if (exitCode == 0 && remaining.isNotEmpty) {
+          return next._registerTargets(remaining);
+        }
         return (
           next,
           // 자식이 끝난 이 시점에 커서키 모드를 되돌린다 — DECCKM이 켜진 채로
@@ -851,29 +885,29 @@ final class AppModel extends Model {
   static TextInputModel _newInput([String value = '']) =>
       TextInputModel(value: value, cursorPos: value.characters.length);
 
-  (Model, Cmd?) _openScopeList(
-    _Mode pickerMode, {
-    required bool organizations,
-  }) {
+  (Model, Cmd?) _openScopeList(_Mode pickerMode, {String? owner}) {
     final request = Object();
     return (
       copyWith(
         mode: pickerMode,
-        scopeList: _ScopeListMsg(request, organizations, const [], '목록 조회 중…'),
+        scopeList: _ScopeListMsg(request, owner, const [], '목록 조회 중…'),
+        checkedRepos: const {},
         scopeCursor: -1,
         input: _newInput(),
       ),
       () async {
         try {
-          final names = await gh.fetchScopeNames(organizations: organizations);
-          return _ScopeListMsg(request, organizations, names, '');
+          final names = await gh.fetchScopeNames(organizations: owner == null);
+          final prefix = '${owner?.toLowerCase()}/';
+          final candidates = owner == null
+              ? names
+              : [
+                  for (final name in names)
+                    if (name.toLowerCase().startsWith(prefix)) name,
+                ];
+          return _ScopeListMsg(request, owner, candidates, '');
         } catch (e) {
-          return _ScopeListMsg(
-            request,
-            organizations,
-            const [],
-            '목록 조회 실패 · $e',
-          );
+          return _ScopeListMsg(request, owner, const [], '목록 조회 실패 · $e');
         }
       },
     );
@@ -890,10 +924,10 @@ final class AppModel extends Model {
   bool get _orgAccessDenied =>
       scope.isOrg && (error?.contains('HTTP 403') ?? false);
 
-  Scope? _registrationTarget(String value) {
+  Scope? _pickerTarget(String value) {
     final organizations = scopeList!.organizations;
-    if (value.isEmpty) return organizations == scope.isOrg ? scope : null;
-    final parts = value.split('/');
+    final name = value.isEmpty ? scope.name : value;
+    final parts = name.split('/');
     if (parts.length != (organizations ? 1 : 2) ||
         parts.any(
           (part) =>
@@ -904,7 +938,39 @@ final class AppModel extends Model {
         )) {
       return null;
     }
-    return Scope.parse(value);
+    if (!organizations &&
+        parts.first.toLowerCase() != scopeList!.owner!.toLowerCase()) {
+      return null;
+    }
+    return Scope.parse(name);
+  }
+
+  String get _scopeOwner => scope.name.split('/').first;
+
+  String get _focusedScopeName =>
+      scopeCursor < 0 ? input.value.trim() : _matchingScopeNames[scopeCursor];
+
+  AppModel _showScope(Scope target) => copyWith(
+    scope: target,
+    mode: _Mode.normal,
+    input: _newInput(),
+    loading: true,
+    runners: const [],
+    clearError: true,
+    clearLocalStatusFor: true,
+    table: _buildTable(const [], layout, cursor: 0),
+    log: [...log, '스코프 변경: ${target.label}'],
+  );
+
+  (Model, Cmd?) _registerTargets(List<Scope> targets) {
+    final target = targets.first;
+    final closed = copyWith(mode: _Mode.normal, input: _newInput());
+    final next = target.apiBase == scope.apiBase
+        ? closed
+        : closed._showScope(target);
+    final (lines, cmd) = next._registerScript(remaining: targets.sublist(1));
+    if (cmd == null) return (closed.copyWith(log: [...log, ...lines]), null);
+    return (next.copyWith(log: [...next.log, ...lines]), cmd);
   }
 
   (Model, Cmd?) _onScopeInputKey(String key, KeyMsg msg) {
@@ -912,7 +978,17 @@ final class AppModel extends Model {
       case 'esc':
         return (copyWith(mode: _Mode.normal, input: _newInput()), null);
       case 'tab':
-        return _openScopeList(mode, organizations: !scopeList!.organizations);
+        if (mode != _Mode.registerScopeInput) return (this, null);
+        if (!scopeList!.organizations) return _openScopeList(mode);
+        final org = _pickerTarget(_focusedScopeName);
+        return _openScopeList(mode, owner: org?.name ?? _scopeOwner);
+      case 'space'
+          when mode == _Mode.registerScopeInput && !scopeList!.organizations:
+        if (scopeCursor < 0) return (this, null);
+        final name = _focusedScopeName;
+        final checked = {...checkedRepos};
+        if (!checked.remove(name)) checked.add(name);
+        return (copyWith(checkedRepos: checked), null);
       case 'up':
       case 'down':
         final cursor = (scopeCursor + (key == 'down' ? 1 : -1)).clamp(
@@ -921,36 +997,18 @@ final class AppModel extends Model {
         );
         return (copyWith(scopeCursor: cursor), null);
       case 'enter':
-        final trimmed = scopeCursor < 0
-            ? input.value.trim()
-            : _matchingScopeNames[scopeCursor];
         final register = mode == _Mode.registerScopeInput;
-        if (trimmed.isEmpty && !register) {
+        if (register && checkedRepos.isNotEmpty) {
+          return _registerTargets(checkedRepos.map(Scope.repo).toList());
+        }
+        final value = _focusedScopeName;
+        if (value.isEmpty && !register) {
           return (copyWith(mode: _Mode.normal, input: _newInput()), null);
         }
-        final target = register
-            ? _registrationTarget(trimmed)
-            : Scope.parse(trimmed);
+        final target = _pickerTarget(value);
         if (target == null) return (this, null);
-        final closed = copyWith(mode: _Mode.normal, input: _newInput());
-        final next = register && target.apiBase == scope.apiBase
-            ? closed
-            : closed.copyWith(
-                scope: target,
-                loading: true,
-                runners: const [],
-                clearError: true,
-                clearLocalStatusFor: true,
-                table: _buildTable(const [], layout, cursor: 0),
-                log: [...log, '스코프 변경: ${target.label}'],
-              );
-        if (register) {
-          final (lines, cmd) = next._registerScript();
-          if (cmd == null) {
-            return (closed.copyWith(log: [...log, ...lines]), null);
-          }
-          return (next.copyWith(log: [...next.log, ...lines]), cmd);
-        }
+        if (register) return _registerTargets([target]);
+        final next = _showScope(target);
         TuiConfig(
           scope: target,
           runnerDir: local.dir,
@@ -1105,7 +1163,7 @@ final class AppModel extends Model {
         );
 
       case 'g':
-        return _openScopeList(_Mode.scopeInput, organizations: scope.isOrg);
+        return _openScopeList(_Mode.scopeInput);
 
       case 'd':
         if (selected == null) return (this, null);
@@ -1114,7 +1172,7 @@ final class AppModel extends Model {
       case 'a':
         return _openScopeList(
           _Mode.registerScopeInput,
-          organizations: scope.isOrg && !_orgAccessDenied,
+          owner: scope.isOrg && !_orgAccessDenied ? null : _scopeOwner,
         );
 
       case 'A':
@@ -1374,10 +1432,10 @@ final class AppModel extends Model {
     final status = scopeList!.status.split('\n').first;
     final start = (scopeCursor - l.pickerRows + 1).clamp(0, names.length);
     final organizations = scopeList!.organizations;
-    final tab = organizations ? '[조직]  저장소' : '조직  [저장소]';
+    final tab = organizations ? '[조직]  저장소' : '조직  [저장소] · ${scopeList!.owner}';
     final register = mode == _Mode.registerScopeInput;
     final target = register
-        ? _registrationTarget(
+        ? _pickerTarget(
             scopeCursor < 0 ? input.value.trim() : names[scopeCursor],
           )
         : null;
@@ -1385,16 +1443,22 @@ final class AppModel extends Model {
         ? '↑↓ 대상 선택 또는 ${organizations ? '조직명' : 'owner/repo'} 입력'
         : 'Enter 등록 · ${target.label}';
     return [
-      ' 등록 대상 선택 · $tab · Tab 전환',
+      register ? ' 등록 대상 선택 · $tab · Tab 전환' : ' 조직 선택',
       ' ${scopeCursor == -1 ? '▶' : ' '} 검색/직접 입력> ${_renderInput()}',
       if (status.isNotEmpty) ' $status',
       if (status.isEmpty && names.isEmpty) ' 검색 결과가 없습니다.',
       for (var i = start; i < names.length && i < start + l.pickerRows; i++)
-        ' ${i == scopeCursor ? '▶' : ' '} ${names[i]}',
-      if (register)
+        ' ${i == scopeCursor ? '▶' : ' '} ${organizations
+            ? ''
+            : checkedRepos.contains(names[i])
+            ? '[x] '
+            : '[ ] '}${names[i]}',
+      if (!organizations)
+        ' Space 체크 · ${checkedRepos.isEmpty ? hint : 'Enter 등록 · ${checkedRepos.length}개 선택'} · Esc 취소'
+      else if (register)
         ' $hint · Esc 취소'
       else
-        ' ↑↓ 선택 · Enter 확정 · Esc 취소 · 직접 입력은 조직명 또는 owner/repo',
+        ' ↑↓ 선택 · Enter 확정 · Esc 취소 · 조직명 직접 입력',
     ].map(l.clip).join('\n');
   }
 
@@ -1418,7 +1482,7 @@ final class AppModel extends Model {
       default:
         return _fg(_gray).render(
           l.clip(
-            ' ↑↓ 이동 · g 대상선택 · a 등록 · A 이름지정등록 · l 라벨 · d 해제 · s 서비스 · c/C 정리 · r 갱신 · ? 도움말 · q 종료',
+            ' ↑↓ 이동 · g 조직선택 · a 등록 · A 이름지정등록 · l 라벨 · d 해제 · s 서비스 · c/C 정리 · r 갱신 · ? 도움말 · q 종료',
           ),
         );
     }
@@ -1428,7 +1492,7 @@ final class AppModel extends Model {
     const rows = <(String, String)>[
       ('↑/↓, j/k', '러너 선택 이동'),
       ('r', 'GitHub 러너 목록 + 로컬 상태 새로고침 (15초마다 자동)'),
-      ('a', '등록할 조직/저장소 선택 · Tab 전환 · Enter 등록 · Esc 취소'),
+      ('a', '등록할 조직/저장소 선택 · Tab 전환 · Space 저장소 복수 선택 · Enter 등록 · Esc 취소'),
       (
         'A',
         '이름/라벨을 직접 입력해 등록 — "이름 라벨1,라벨2" (빈 입력은 현재 대상에 자동 이름으로 등록). '
@@ -1455,7 +1519,7 @@ final class AppModel extends Model {
         '선택 러너의 _work 정리 — c는 dry-run, C는 실제 삭제 '
             '(scripts/cleanup-work.sh, 이 머신에 설치된 러너만)',
       ),
-      ('g', '등록 대상 선택 · Tab 조직/저장소 · 검색 또는 직접 입력 · ↑↓ 선택 · Enter 확정'),
+      ('g', '조회할 조직 선택 · 조직명 검색 또는 직접 입력 · ↑↓ 선택 · Enter 확정'),
       ('q, ctrl+c', '종료'),
     ];
 
