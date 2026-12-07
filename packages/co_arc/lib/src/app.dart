@@ -95,7 +95,7 @@ enum _Mode {
 }
 
 /// co-arc self-hosted 러너 관리 TUI의 루트 모델.
-final class AppModel extends TeaModel {
+final class AppModel extends Model {
   AppModel({
     required this.scope,
     required this.local,
@@ -730,7 +730,7 @@ final class AppModel extends TeaModel {
         final (next, cmd) = spinner.update(msg);
         return (copyWith(spinner: next as SpinnerModel), cmd);
 
-      case KeyMsg(:final key):
+      case KeyPressMsg(:final key):
         return _onKey(key, msg);
 
       // 붙여넣기는 KeyMsg가 아니라 PasteMsg로 온다 (bracketed paste가 기본
