@@ -1,6 +1,6 @@
 {
-  "packages/co_restore_credentials": "0.1.0",
-  "packages/co_arc": "0.3.0",
+  "packages/co_restore_credentials": "0.2.0",
+  "packages/co_arc": "0.4.0",
   "packages/co_storage": "0.2.0",
   "packages/open_epub_engine": "1.1.0",
   "packages/co_golden": "0.4.1",

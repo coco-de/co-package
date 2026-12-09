@@ -1,6 +1,6 @@
 name: co_restore_credentials
 description: Android Restore Credentials bridge for registering, retrieving and clearing device migration keys.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/coco-de/co-package/tree/main/packages/co_restore_credentials
 resolution: workspace
 environment:
