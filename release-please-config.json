@@ -33,6 +33,7 @@
   ],
 
   "packages": {
+    "packages/co_restore_credentials": { "component": "co_restore_credentials", "initial-version": "0.1.0", "bump-minor-pre-major": true },
     "packages/co_arc": { "component": "co_arc", "bump-minor-pre-major": true, "initial-version": "0.1.0" },
     "packages/co_site_metadata": { "component": "co_site_metadata", "bump-minor-pre-major": true, "initial-version": "0.1.0" },
     "packages/open_epub_engine": { "component": "open_epub_engine" },

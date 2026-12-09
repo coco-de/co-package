@@ -8,6 +8,7 @@ environment:
 # 워크스페이스 멤버 (단일 루트 lockfile 공유).
 # Flutter 패키지가 포함되어 있어 루트 해석에는 Flutter SDK가 필요하다.
 workspace:
+  - packages/co_restore_credentials
   - packages/co_arc
   - packages/co_bdd # co-test-gen 저장소에서 이관·개명 (구 co_test_gen)
   - packages/co_demo_prefs
