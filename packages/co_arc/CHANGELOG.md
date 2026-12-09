@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/coco-de/co-package/compare/co_arc-v0.3.0...co_arc-v0.4.0) (2026-12-09)
+
+
+### 기능
+
+* **co_arc:** TUI 등록 단계에서 조직과 저장소 선택 ([#168](https://github.com/coco-de/co-package/issues/168)) ([08d7fde](https://github.com/coco-de/co-package/commit/08d7fdeb7d047d12b6fc21df8e53e1cb8c0a38aa))
+* **co_arc:** 조직 선택과 같은 조직 저장소의 복수 러너 등록 ([#174](https://github.com/coco-de/co-package/issues/174)) ([ea22708](https://github.com/coco-de/co-package/commit/ea2270829a246d68a10dfc402efdec5d190c4b3b))
+* **co_arc:** 조직과 저장소 전용 러너를 함께 조회 ([#175](https://github.com/coco-de/co-package/issues/175)) ([9cebb52](https://github.com/coco-de/co-package/commit/9cebb52d5c53b8fb6a5f15f0b543b46d803a9879))
+
+
+### 버그 수정
+
+* **co_arc:** 실패한 러너 설치와 다운로드 잔여물 자동 정리 ([#172](https://github.com/coco-de/co-package/issues/172)) ([822dead](https://github.com/coco-de/co-package/commit/822deadf790af6820bfdedc903e6f89ad3db37ee))
+
 ## [0.3.0](https://github.com/coco-de/co-package/compare/co_arc-v0.2.0...co_arc-v0.3.0) (2026-12-07)
 
 
