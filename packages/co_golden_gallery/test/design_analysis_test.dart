@@ -178,9 +178,12 @@ void main() {
               as Map<String, Object?>;
       known['issue'] = 'javascript:alert(1)';
       writeAnalysedSource(root, report: report);
-      final finding = light(
-        scanGallerySources([root]),
-      ).designComparison!.analysis!.details!.findings.last;
+      final finding = light(scanGallerySources([root]))
+          .designComparison!
+          .analysis!
+          .details!
+          .findings
+          .last;
 
       expect(finding.known, isTrue);
       expect(finding.knownIssue, isNull);
@@ -402,9 +405,9 @@ void main() {
         summaryPath,
       ]);
       expect(code, 0);
-      final summary =
-          jsonDecode(File(summaryPath).readAsStringSync())
-              as Map<String, Object?>;
+      final summary = jsonDecode(
+        File(summaryPath).readAsStringSync(),
+      ) as Map<String, Object?>;
 
       expect(summary['designComparisons'], 1);
       expect(summary['designVerdicts'], {
@@ -458,9 +461,9 @@ void main() {
         summaryPath,
       ]);
       expect(code, 0);
-      final summary =
-          jsonDecode(File(summaryPath).readAsStringSync())
-              as Map<String, Object?>;
+      final summary = jsonDecode(
+        File(summaryPath).readAsStringSync(),
+      ) as Map<String, Object?>;
       // The exact status is `different` (anti-aliasing), the verdict passes.
       expect(summary['designDifferences'], isEmpty);
       expect(summary['designVerdicts'], containsPair('pass', 1));

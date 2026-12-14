@@ -115,12 +115,10 @@ void main() {
           }
           if (mode == 'copy') {
             expect(
-              File(
-                p.join(output.path, comparison[key]! as String),
-              ).readAsBytesSync(),
-              File(
-                p.join(root.path, comparison[key]! as String),
-              ).readAsBytesSync(),
+              File(p.join(output.path, comparison[key]! as String))
+                  .readAsBytesSync(),
+              File(p.join(root.path, comparison[key]! as String))
+                  .readAsBytesSync(),
             );
           }
         }
@@ -139,9 +137,13 @@ void main() {
       'differenceRatio': null,
     });
     write();
-    final design = scanGallerySources([
-      root,
-    ]).catalog.scenarios.first.images.first.designComparison!;
+    final design = scanGallerySources([root])
+        .catalog
+        .scenarios
+        .first
+        .images
+        .first
+        .designComparison!;
     expect(design.sameSize, isFalse);
     expect(design.summary, '디자인 크기 다름');
     expect(design.differenceRatio, isNull);

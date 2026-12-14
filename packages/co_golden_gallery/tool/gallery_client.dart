@@ -10,13 +10,12 @@ import 'package:universal_web/web.dart' as web;
 const _themeKey = 'co-golden-theme';
 
 void main() {
-  final data =
-      jsonDecode(web.document.getElementById('gallery-page-data')!.textContent!)
-          as JsonObject;
-  final previews =
-      (jsonDecode(web.document.getElementById('gallery-data')!.textContent!)
-              as List)
-          .cast<JsonObject>();
+  final data = jsonDecode(
+    web.document.getElementById('gallery-page-data')!.textContent!,
+  ) as JsonObject;
+  final previews = (jsonDecode(
+    web.document.getElementById('gallery-data')!.textContent!,
+  ) as List).cast<JsonObject>();
   jaspr.Jaspr.initializeApp();
   jaspr.runApp(
     GalleryApp(

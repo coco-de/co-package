@@ -174,9 +174,8 @@ void main() {
   });
 
   test('fails when a manifest names a missing image', () async {
-    File(
-      p.join(root.path, 'images', 'auth', 'login', 'phone__dark__ko.png'),
-    ).deleteSync();
+    File(p.join(root.path, 'images', 'auth', 'login', 'phone__dark__ko.png'))
+        .deleteSync();
 
     final (code, _, err) = await run([
       'build',
@@ -218,13 +217,8 @@ void main() {
       galleryUsageError,
     );
     expect(
-      (await run([
-        'build',
-        '-i',
-        root.path,
-        '--link',
-        'x=javascript:alert(1)',
-      ])).$1,
+      (await run(['build', '-i', root.path, '--link', 'x=javascript:alert(1)']))
+          .$1,
       galleryUsageError,
     );
   });
