@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0-beta.1](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.5.1...co_golden_gallery-v0.6.0-beta.1) (2026-12-14)
+
+### 의존성
+
+- CoUI Web을 0.203.0으로 올리고 갤러리의 CSS와 브라우저 번들을 다시 생성했습니다.
+- Jaspr 0.24.0-beta.3을 사용합니다. 갤러리를 실행하려면 Dart 3.13 이상이 필요합니다.
+
 ## [0.5.1](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.5.0...co_golden_gallery-v0.5.1) (2026-12-07)
 
 ### 버그 수정
