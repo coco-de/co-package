@@ -251,17 +251,18 @@ h1 { font-size: clamp(30px, 4vw, 54px); line-height: 1.15; font-weight: 650; let
 .toc-link:hover { color: var(--brand); }
 .count { font: 500 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); white-space: nowrap; }
 .count.fail { color: var(--fail); }
+main, .suite, .scenario-content { grid-template-columns: minmax(0, 1fr); }
 main { display: grid; gap: 56px; min-width: 0; }
 .suite { display: grid; gap: 20px; }
 .suite-title { padding-block-end: 12px; border-bottom: 1px solid var(--line-strong); font-size: 24px;
-  font-weight: 600; letter-spacing: -.02em; }
+  font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .suite.plain .suite-title { border-bottom-color: var(--line); }
 .suite-note { margin-block-start: -8px; color: var(--secondary); font-size: 13px; }
 .scenario { scroll-margin-top: 100px; }
 .scenario-card { width: 100%; background: var(--surface) !important; border: 1px solid var(--line) !important;
   border-radius: 6px !important; box-shadow: none !important; }
 .scenario-content { display: grid; gap: 18px; min-width: 0; }
-.scenario-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.scenario-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; overflow-wrap: anywhere; }
 .scenario-head h3 { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
 .scenario-head p { color: var(--secondary); flex-basis: 100%; }
 .badges { display: flex; gap: 6px; margin-inline-start: auto; }

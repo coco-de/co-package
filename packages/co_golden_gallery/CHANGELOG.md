@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0-beta.2](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.1...co_golden_gallery-v0.6.0-beta.2) (2026-12-14)
+
+### 버그 수정
+
+- 좁은 화면에서 긴 시나리오 제목과 이미지 표가 페이지 폭을 늘리지 않도록 수정했습니다. 이미지 다이얼로그가 뷰포트 안에 표시됩니다.
+
 ## [0.6.0-beta.1](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.5.1...co_golden_gallery-v0.6.0-beta.1) (2026-12-14)
 
 ### 의존성
