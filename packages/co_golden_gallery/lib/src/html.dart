@@ -293,7 +293,10 @@ button.shot { height: auto; }
 .card { display: grid; gap: 6px; min-width: 0; max-width: 100%; }
 .card figcaption { font-size: 12px; color: var(--secondary); overflow-wrap: anywhere; max-width: 320px; }
 .card .shot img { height: auto; max-height: 220px; max-width: 100%; }
-.muted .shot { filter: grayscale(1); }
+#gallery-page[data-design-only="true"] :is(.toc-suite, .toc li, .suite, .scenario, .card)[data-design-match="false"],
+#gallery-page[data-empty="false"] #empty { display: none; }
+.muted .shot,
+#gallery-page[data-design-only="true"] .matrix [data-design-match="false"] .shot { filter: grayscale(1); }
 #viewer { outline: none; }
 #viewer > :first-child { justify-content: space-between; }
 #viewer-title { font-weight: 600; overflow-wrap: anywhere; }

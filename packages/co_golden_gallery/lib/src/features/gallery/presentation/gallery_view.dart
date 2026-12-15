@@ -7,7 +7,7 @@ import '../../../model.dart';
 import '../application/gallery_cubit.dart';
 import '../data/gallery_page_data.dart';
 
-class GalleryView extends StatelessComponent {
+class GalleryView extends StatefulComponent {
   GalleryView({
     required this.data,
     required this.filters,
@@ -24,14 +24,31 @@ class GalleryView extends StatelessComponent {
   final void Function(CoreThemeMode) onTheme;
 
   GalleryCatalog get catalog => data.catalog;
+  late final _layoutFilters = (filters.query, filters.axes, filters.failedOnly);
   late final _scenarios = [
     for (final scenario in catalog.scenarios)
-      if (matchesScenario(filters, scenario) && scenario.images.any(_isVisible))
+      if (matchesScenario(filters, scenario) && scenario.images.any(_inLayout))
         scenario,
   ];
+  late final _visibleCount = _scenarios
+      .expand((scenario) => scenario.images)
+      .where(_isVisible)
+      .length;
+
+  bool _inLayout(GalleryImage image) =>
+      matchesVariant(filters, image) &&
+      matchesStatus(filters, image, includeDesign: false);
 
   bool _isVisible(GalleryImage image) =>
       matchesVariant(filters, image) && matchesStatus(filters, image);
+
+  late final _designScenarios = {
+    for (final scenario in _scenarios)
+      if (scenario.images.any(
+        (image) => _inLayout(image) && _hasDesignDifference(image),
+      ))
+        scenario,
+  };
 
   List<int> get visiblePreviews => [
     for (final scenario in [
@@ -64,11 +81,9 @@ class GalleryView extends StatelessComponent {
   );
 
   @override
-  Component build(BuildContext context) => _e('div', id: 'gallery-page', [
-    _header(),
-    _toolbar(),
-    _e('div', classes: 'layout', [_toc(), _main()]),
-  ]);
+  State<GalleryView> createState() => _GalleryViewState();
+
+  Component _layout() => _e('div', classes: 'layout', [_toc(), _main()]);
 
   Component _header() {
     final generated = data.generatedAt.toIso8601String().substring(0, 16);
@@ -190,11 +205,7 @@ class GalleryView extends StatelessComponent {
           'output',
           id: 'visible',
           attributes: const {'aria-live': 'polite'},
-          [
-            _t(
-              '${_scenarios.expand((scenario) => scenario.images).where(_isVisible).length} / ${catalog.imageCount} 표시',
-            ),
-          ],
+          [_t('$_visibleCount / ${catalog.imageCount} 표시')],
         ),
       ],
     );
@@ -226,7 +237,12 @@ class GalleryView extends StatelessComponent {
           _e(
             'div',
             classes: 'toc-suite',
-            attributes: {'data-suite': suite},
+            key: ValueKey('suite:$suite'),
+            attributes: {
+              'data-suite': suite,
+              'data-design-match':
+                  '${_matrixOf(suite).any(_designScenarios.contains)}',
+            },
             [
               _e('h2', [_t(suite)]),
               _e('ul', [
@@ -236,20 +252,32 @@ class GalleryView extends StatelessComponent {
             ],
           ),
         if (_plain.isNotEmpty)
-          _e('div', classes: 'toc-suite plain', [
-            _e('h2', [_t(data.plainTitle)]),
-            _e('ul', [
-              for (final scenario in _plain)
-                _tocItem(scenario, _plainHeading(scenario)),
-            ]),
-          ]),
+          _e(
+            'div',
+            classes: 'toc-suite plain',
+            key: const ValueKey('plain'),
+            attributes: {
+              'data-design-match': '${_plain.any(_designScenarios.contains)}',
+            },
+            [
+              _e('h2', [_t(data.plainTitle)]),
+              _e('ul', [
+                for (final scenario in _plain)
+                  _tocItem(scenario, _plainHeading(scenario)),
+              ]),
+            ],
+          ),
       ], expanded: true),
     ],
   );
 
   Component _tocItem(GalleryScenario scenario, String label) => _e(
     'li',
-    attributes: {'data-toc': scenario.anchor},
+    key: ValueKey(scenario.anchor),
+    attributes: {
+      'data-toc': scenario.anchor,
+      'data-design-match': '${_designScenarios.contains(scenario)}',
+    },
     [
       Link(
         href: '#${scenario.anchor}',
@@ -268,7 +296,12 @@ class GalleryView extends StatelessComponent {
       _e(
         'section',
         classes: 'suite',
-        attributes: {'data-suite': suite},
+        key: ValueKey('suite:$suite'),
+        attributes: {
+          'data-suite': suite,
+          'data-design-match':
+              '${_matrixOf(suite).any(_designScenarios.contains)}',
+        },
         [
           _e('h2', classes: 'suite-title', [_t(suite)]),
           for (final scenario in _matrixOf(suite))
@@ -276,20 +309,27 @@ class GalleryView extends StatelessComponent {
         ],
       ),
     if (_plain.isNotEmpty)
-      _e('section', classes: 'suite plain', [
-        _e('h2', classes: 'suite-title', [_t(data.plainTitle)]),
-        _e('p', classes: 'suite-note', [
-          _t('기기·테마·언어 정보가 없는 이미지입니다. 기기·테마·언어 필터를 고르면 숨겨집니다.'),
-        ]),
-        for (final scenario in _plain)
-          _scenario(scenario, _plainHeading(scenario)),
-      ]),
-    if (_scenarios.isEmpty)
-      EmptyState.compact(
-        id: 'empty',
-        title: const Text('조건에 맞는 이미지가 없습니다.'),
-        showIcon: false,
+      _e(
+        'section',
+        classes: 'suite plain',
+        key: const ValueKey('plain'),
+        attributes: {
+          'data-design-match': '${_plain.any(_designScenarios.contains)}',
+        },
+        [
+          _e('h2', classes: 'suite-title', [_t(data.plainTitle)]),
+          _e('p', classes: 'suite-note', [
+            _t('기기·테마·언어 정보가 없는 이미지입니다. 기기·테마·언어 필터를 고르면 숨겨집니다.'),
+          ]),
+          for (final scenario in _plain)
+            _scenario(scenario, _plainHeading(scenario)),
+        ],
       ),
+    EmptyState.compact(
+      id: 'empty',
+      title: const Text('조건에 맞는 이미지가 없습니다.'),
+      showIcon: false,
+    ),
   ]);
 
   Component _scenario(GalleryScenario scenario, String heading) {
@@ -298,7 +338,10 @@ class GalleryView extends StatelessComponent {
       id: scenario.anchor,
       classes: 'scenario',
       key: ValueKey(scenario.anchor),
-      attributes: {'data-suite': scenario.suite},
+      attributes: {
+        'data-suite': scenario.suite,
+        'data-design-match': '${_designScenarios.contains(scenario)}',
+      },
       [
         Card(
           classes: 'scenario-card',
@@ -442,7 +485,10 @@ class GalleryView extends StatelessComponent {
                     CoreTableCellData(
                       child: _e(
                         'div',
-                        classes: matchesStatus(filters, image) ? null : 'muted',
+                        classes:
+                            matchesStatus(filters, image, includeDesign: false)
+                            ? null
+                            : 'muted',
                         attributes: _imageAttributes(image),
                         [_shot(scenario, image)],
                       ),
@@ -457,7 +503,7 @@ class GalleryView extends StatelessComponent {
   }
 
   Component _cards(GalleryScenario scenario) => _e('div', classes: 'cards', [
-    for (final image in scenario.images.where(_isVisible))
+    for (final image in scenario.images.where(_inLayout))
       _e('figure', classes: 'card', attributes: _imageAttributes(image), [
         _shot(scenario, image),
         _e('figcaption', [_t(image.name)]),
@@ -547,6 +593,33 @@ class GalleryView extends StatelessComponent {
         ], classes: 'errors');
 }
 
+class _GalleryViewState extends State<GalleryView> {
+  // The design filter updates visibility in CSS so the current result DOM and
+  // image buttons stay mounted.
+  late var _layout = component._layout();
+
+  @override
+  void didUpdateComponent(GalleryView oldComponent) {
+    super.didUpdateComponent(oldComponent);
+    if (oldComponent.data != component.data ||
+        oldComponent.onOpen != component.onOpen ||
+        oldComponent._layoutFilters != component._layoutFilters) {
+      _layout = component._layout();
+    }
+  }
+
+  @override
+  Component build(BuildContext context) => _e(
+    'div',
+    id: 'gallery-page',
+    attributes: {
+      'data-design-only': '${component.filters.designOnly}',
+      'data-empty': '${component._visibleCount == 0}',
+    },
+    [component._header(), component._toolbar(), _layout],
+  );
+}
+
 class _MatrixLayout {
   const _MatrixLayout({
     required this.devices,
@@ -584,12 +657,16 @@ Component _disclosure(
 String _plainHeading(GalleryScenario scenario) =>
     '${scenario.suite} / ${scenario.name}';
 
+bool _hasDesignDifference(GalleryImage image) =>
+    image.designComparison?.hasDifference ?? false;
+
 Map<String, String> _imageAttributes(GalleryImage image) => {
   'data-device': image.device ?? '',
   'data-variant-theme': image.theme ?? '',
   'data-locale': image.locale ?? '',
   'data-status': image.status.name,
   'data-design-status': image.designComparison?.designStatus ?? '',
+  'data-design-match': '${_hasDesignDifference(image)}',
 };
 
 Component _t(String value) => Component.text(value);
