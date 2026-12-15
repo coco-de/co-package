@@ -16,16 +16,28 @@ void main() {
   final previews = (jsonDecode(
     web.document.getElementById('gallery-data')!.textContent!,
   ) as List).cast<JsonObject>();
-  jaspr.Jaspr.initializeApp();
-  jaspr.runApp(
-    GalleryApp(
-      data: GalleryPageData.fromJson(data, previews),
-      initialTheme: _loadTheme(),
-      saveTheme: _saveTheme,
-      focus: _focusWhenReady,
-    ),
-    attachTo: '#gallery-app',
+  final app = GalleryApp(
+    data: GalleryPageData.fromJson(data, previews),
+    initialTheme: _loadTheme(),
+    saveTheme: _saveTheme,
+    focus: _focusWhenReady,
   );
+  final root = web.document.getElementById('gallery-app')! as web.HTMLElement;
+  final status = web.document.getElementById('gallery-startup')!;
+  final scrollPosition = web.ScrollToOptions(
+    left: web.window.scrollX,
+    top: web.window.scrollY,
+    behavior: 'instant',
+  );
+  jaspr.Jaspr.initializeApp();
+  jaspr.ClientAppBinding.ensureInitialized().addPostFrameCallback(() {
+    root.inert = false;
+    status.setAttribute('hidden', '');
+    web.window.scrollTo(scrollPosition);
+  });
+  // Matching every pre-rendered element blocks startup on large galleries.
+  root.textContent = '';
+  jaspr.runApp(app, attachTo: '#gallery-app');
 }
 
 CoreThemeMode _loadTheme() {

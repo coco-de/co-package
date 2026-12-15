@@ -132,7 +132,12 @@ Future<String> renderGalleryHtml(
     head.write('<meta name="robots" content="noindex, nofollow">');
   }
   return '<!doctype html><html lang="ko" data-theme="dark"><head>$head</head>'
-      '<body><div id="gallery-app">$body</div>'
+      '<body><p id="gallery-startup" role="status" hidden>'
+      '갤러리를 준비하고 있습니다…</p>'
+      '<div id="gallery-app">'
+      '<script>document.currentScript.parentElement.inert=true;'
+      'document.getElementById("gallery-startup").hidden=false;</script>'
+      '$body</div>'
       '<script type="application/json" id="gallery-data">'
       '${_jsonForScript(lightbox)}</script>'
       '<script type="application/json" id="gallery-page-data">'
@@ -213,6 +218,9 @@ String _css(String brand) {
 html { scroll-padding-top: 94px; }
 body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.6; }
 .coui-root { width: 100%; color: var(--ink); font-family: inherit; }
+#gallery-startup { position: fixed; inset-inline-end: 16px; inset-block-end: 16px; z-index: 6;
+  padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 6px;
+  background: var(--surface); color: var(--ink); }
 a { color: var(--brand); }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 h1, h2, h3, p, figure, dl, dd { margin: 0; }
