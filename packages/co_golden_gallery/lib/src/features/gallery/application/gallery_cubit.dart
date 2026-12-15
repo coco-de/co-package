@@ -66,6 +66,12 @@ bool matchesVariant(GalleryFilters filters, GalleryImage image) =>
     matchesAxis(filters, GalleryAxis.theme, image.theme) &&
     matchesAxis(filters, GalleryAxis.locale, image.locale);
 
-bool matchesStatus(GalleryFilters filters, GalleryImage image) =>
+bool matchesStatus(
+  GalleryFilters filters,
+  GalleryImage image, {
+  bool includeDesign = true,
+}) =>
     (!filters.failedOnly || image.status == GalleryStatus.failed) &&
-    (!filters.designOnly || image.designComparison?.hasDifference == true);
+    (!includeDesign ||
+        !filters.designOnly ||
+        image.designComparison?.hasDifference == true);

@@ -251,7 +251,11 @@ void main() {
       expect(code, 0);
       final html = File(p.join(output.path, 'index.html')).readAsStringSync();
 
-      expect(html, contains('data-design-status="fail"'));
+      expect(html, contains('data-design-only="false"'));
+      expect(
+        html,
+        contains('data-design-status="fail" data-design-match="true"'),
+      );
       expect(html, contains('디자인 불일치 · 오류 2 · 경고 1'));
 
       final item =

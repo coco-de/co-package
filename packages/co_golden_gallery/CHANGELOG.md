@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0-beta.4](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.3...co_golden_gallery-v0.6.0-beta.4) (2026-12-15)
+
+### 버그 수정
+
+- 디자인 차이 필터를 켜거나 끌 때 갤러리 목록을 다시 만들지 않아 큰 캡처 세트에서도 빠르게 반응합니다.
+
 ## [0.6.0-beta.3](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.2...co_golden_gallery-v0.6.0-beta.3) (2026-12-15)
 
 ### 버그 수정

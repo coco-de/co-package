@@ -89,6 +89,7 @@ void main() {
     final html = await render();
 
     expect(html, contains('<div class="cards">'));
+    expect(html, contains('data-design-match="false"'));
     expect(html, contains('<figcaption>login_page</figcaption>'));
     expect(html, contains('width="20" height="10"'));
   });
@@ -141,17 +142,17 @@ void main() {
 
   test('collects images without axes after the matrix suites', () async {
     final html = await render();
-    final matrix = html.indexOf('<section class="suite" data-suite="auth">');
-    final plain = html.indexOf('<section class="suite plain">');
+    final matrix = html.indexOf('<section class="suite" data-suite="auth"');
+    final plain = html.indexOf('<section class="suite plain"');
 
     expect(matrix, isNonNegative);
     expect(plain, greaterThan(matrix));
     expect(html, contains('<h2 class="suite-title">축 없는 이미지</h2>'));
     expect(html, contains('<h3>regression / auth</h3>'));
-    expect(html, contains('<div class="toc-suite plain">'));
+    expect(html, contains('<div class="toc-suite plain"'));
     expect(
       html,
-      isNot(contains('<section class="suite" data-suite="regression">')),
+      isNot(contains('<section class="suite" data-suite="regression"')),
     );
   });
 
