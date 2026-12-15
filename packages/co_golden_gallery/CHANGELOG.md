@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0-beta.3](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.2...co_golden_gallery-v0.6.0-beta.3) (2026-12-15)
+
+### 버그 수정
+
+- 큰 갤러리에서 브라우저 초기화를 단축하고 버튼을 사용할 수 있을 때까지 준비 상태를 보여 줍니다.
+
 ## [0.6.0-beta.2](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.1...co_golden_gallery-v0.6.0-beta.2) (2026-12-14)
 
 ### 버그 수정

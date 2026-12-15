@@ -52,6 +52,14 @@ void main() {
     expect(data, contains('${slash}u003c/script${slash}u003e'));
   });
 
+  test('shows the startup status while the static preview is inert', () async {
+    final html = await render();
+
+    expect(html, contains('<p id="gallery-startup" role="status" hidden>'));
+    expect(html, contains('document.currentScript.parentElement.inert=true'));
+    expect(html, contains('getElementById("gallery-startup").hidden=false'));
+  });
+
   test('adds the robots meta only when asked', () async {
     expect(await render(), isNot(contains('name="robots"')));
     expect(
