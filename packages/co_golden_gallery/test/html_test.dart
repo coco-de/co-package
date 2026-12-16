@@ -52,6 +52,14 @@ void main() {
     expect(data, contains('${slash}u003c/script${slash}u003e'));
   });
 
+  test('shows the startup status while the static preview is inert', () async {
+    final html = await render();
+
+    expect(html, contains('<p id="gallery-startup" role="status" hidden>'));
+    expect(html, contains('document.currentScript.parentElement.inert=true'));
+    expect(html, contains('getElementById("gallery-startup").hidden=false'));
+  });
+
   test('adds the robots meta only when asked', () async {
     expect(await render(), isNot(contains('name="robots"')));
     expect(
@@ -63,9 +71,12 @@ void main() {
   test('renders a matrix table for manifest scenarios', () async {
     final html = await render();
 
-    expect(html, contains('<table class="matrix">'));
-    expect(html, contains('<tr data-device="phone">'));
-    expect(html, contains('data-theme="dark" data-locale="ko">dark · ko</th>'));
+    expect(html, contains('role="table" aria-label="기기별 캡처"'));
+    expect(html, contains('<span data-row-device="phone">phone</span>'));
+    expect(
+      html,
+      contains('data-variant-theme="dark" data-locale="ko">dark · ko</span>'),
+    );
     expect(html, contains('data-status="failed"'));
     expect(html, contains('오버플로 1'));
     expect(
@@ -78,6 +89,7 @@ void main() {
     final html = await render();
 
     expect(html, contains('<div class="cards">'));
+    expect(html, contains('data-design-match="false"'));
     expect(html, contains('<figcaption>login_page</figcaption>'));
     expect(html, contains('width="20" height="10"'));
   });
@@ -102,6 +114,9 @@ void main() {
     expect(html, contains('--bg: #0b0d0e'));
     expect(html, contains('--brand: #5BE0C8'));
     expect(html, contains('id="theme-toggle"'));
+    expect(html, contains('role="combobox"'));
+    expect(html, contains('role="checkbox"'));
+    expect(html, contains('--coui-space-16:'));
   });
 
   test('lets the hidden attribute win over display rules', () async {
@@ -127,17 +142,17 @@ void main() {
 
   test('collects images without axes after the matrix suites', () async {
     final html = await render();
-    final matrix = html.indexOf('<section class="suite" data-suite="auth">');
-    final plain = html.indexOf('<section class="suite plain">');
+    final matrix = html.indexOf('<section class="suite" data-suite="auth"');
+    final plain = html.indexOf('<section class="suite plain"');
 
     expect(matrix, isNonNegative);
     expect(plain, greaterThan(matrix));
     expect(html, contains('<h2 class="suite-title">축 없는 이미지</h2>'));
     expect(html, contains('<h3>regression / auth</h3>'));
-    expect(html, contains('<div class="toc-suite plain">'));
+    expect(html, contains('<div class="toc-suite plain"'));
     expect(
       html,
-      isNot(contains('<section class="suite" data-suite="regression">')),
+      isNot(contains('<section class="suite" data-suite="regression"')),
     );
   });
 
@@ -187,14 +202,14 @@ void main() {
 
     List<String> columns(String html, String anchor) => [
       for (final match in RegExp(
-        r'data-locale="[^"]*">([^<]+)</th>',
+        r'data-locale="[^"]*">([^<]+)</span>',
       ).allMatches(section(html, anchor)))
         match.group(1)!,
     ];
 
     List<String> rows(String html, String anchor) => [
       for (final match in RegExp(
-        r'<tr data-device="([^"]+)">',
+        r'<span data-row-device="([^"]+)">',
       ).allMatches(section(html, anchor)))
         match.group(1)!,
     ];

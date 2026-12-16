@@ -95,6 +95,15 @@ void main() {
       expect(modelAt(0).selectedLocalDir, isNull);
     });
 
+    test('다른 조직이나 저장소의 동명 러너는 로컬 조작 대상에서 제외한다', () {
+      for (final scope in [
+        const Scope.org('other'),
+        const Scope.repo('coco-de/app'),
+      ]) {
+        expect(modelAt(2).copyWith(scope: scope).selectedLocalDir, isNull);
+      }
+    });
+
     test('러너 목록이 비면 대상 없음', () {
       final empty = AppModel(scope: const Scope.org('coco-de'), local: local);
       expect(empty.selected, isNull);

@@ -23,8 +23,14 @@
 #   --tool-cache <path>    여러 인스턴스가 Flutter/JDK 등 tool-cache를 공유하도록
 #                          .env에 RUNNER_TOOL_CACHE=<path>를 설정. 한 머신에
 #                          여러 러너를 띄울 때 매 인스턴스가 SDK를 중복 캐싱하는
-#                          걸 막아줍니다 (자세한 배경은 docs/self-hosted-runner.md
+#                          걸 막아줍니다 (자세한 배경은 doc/self-hosted-runner.md
 #                          "공유 tool-cache" 절 참고).
+#   --seed-from <dir>      같은 맥의 기존 러너 폴더(예: ~/actions/<기존 러너>)에서 도구 캐시
+#                          (_work/_tool 의 Flutter SDK·Dart·Node·JDK 등)를 APFS 복제로 가져와
+#                          시작합니다. 새 러너가 SDK 를 처음부터 받지 않고(5~25분) 디스크도 한 벌
+#                          크기 그대로입니다. 이미 _work/_tool 이 채워진 러너와 --tool-cache 를 쓰는
+#                          러너에는 적용하지 않습니다 (자세한 내용: scripts/seed-runner-tools.sh ·
+#                          docs/self-hosted-runner.md "러너 사본과 디스크" 절).
 #   --service              구성 후 launchd 서비스로 바로 등록/시작
 #
 # 여러 인스턴스를 한 머신에 띄우려면 --dir/--name을 인스턴스별로 다르게 지정해
@@ -39,8 +45,11 @@
 #
 # --service로 서비스를 켤 때 launchd plist에 KeepAlive를 자동으로 심고
 # (=크래시 시 자동 복구), 재부팅 후 무인 복귀를 막는 머신 설정을 점검해
-# 안내합니다. 자세한 배경은 docs/self-hosted-runner.md "재부팅 후에도
+# 안내합니다. 자세한 배경은 doc/self-hosted-runner.md "재부팅 후에도
 # 백그라운드로 유지하기" 참고.
+#
+# 러너 에이전트는 공식 릴리스가 게시한 SHA-256(릴리스 자산의 digest, 없으면 릴리스 노트의
+# 값)과 일치할 때만 풀립니다. 값을 구하지 못하면 내려받지 않고, 다르면 폐기하고 중단합니다.
 #
 set -euo pipefail
 
@@ -51,6 +60,7 @@ RUNNER_NAME=""
 RUNNER_DIR=""
 RUNNER_GROUP=""
 TOOL_CACHE=""
+SEED_FROM=""
 AS_SERVICE=false
 
 # 이름 미지정 등록 시 붙일 영어 공룡 이름 풀 (lib/src/naming.dart와 동일).
@@ -77,13 +87,14 @@ while [[ $# -gt 0 ]]; do
     --dir)           RUNNER_DIR="$2"; shift 2 ;;
     --runner-group)  RUNNER_GROUP="$2"; shift 2 ;;
     --tool-cache)    TOOL_CACHE="$2"; shift 2 ;;
+    --seed-from)     SEED_FROM="$2"; shift 2 ;;
     --service)       AS_SERVICE=true; shift ;;
     *) echo "unknown option: $1" >&2; exit 1 ;;
   esac
 done
 
 if [[ -z "$SCOPE_TYPE" ]]; then
-  echo "usage: $0 --repo coco-de/<repo> | --org coco-de [--labels ...] [--name ...] [--service]" >&2
+  echo "usage: $0 --repo coco-de/<repo> | --org coco-de [--labels ...] [--name ...] [--seed-from <기존 러너 폴더>] [--service]" >&2
   exit 1
 fi
 
@@ -101,21 +112,133 @@ if [[ -z "$RUNNER_DIR" ]]; then
   RUNNER_DIR="${HOME}/actions/${RUNNER_NAME}"
 fi
 
-# ---- 1. 러너 에이전트 다운로드 (최신 버전, arch 자동 감지) -------------------
+# 파일의 SHA-256 — 소문자 hex 64자리 (macOS 는 shasum, 그 밖에는 sha256sum).
+sha256_file() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    echo "error: shasum 또는 sha256sum 이 필요합니다 (러너 에이전트 체크섬 검증용)" >&2
+    return 1
+  fi
+}
+
+# 공식 릴리스가 게시한 러너 패키지의 SHA-256 을 가져온다.
+#   1순위: 릴리스 자산의 digest ("sha256:<64자리>")
+#   2순위: 릴리스 노트 "SHA-256 Checksums" 절의
+#          `<!-- BEGIN SHA osx-arm64 -->…<!-- END SHA osx-arm64 -->` 표식 (digest 가 없는 릴리스 대비)
+# 64자리 소문자 hex 로 확인된 값만 출력한다. 못 구하면 빈 문자열을 돌려주고, 호출하는 쪽이
+# 검증 없이 설치하지 않고 멈춘다.
+# 사용법: runner_package_sha256 <버전> <패키지 파일명> <os-arch>   (os-arch 예: osx-arm64)
+runner_package_sha256() {
+  local ver="$1" pkg="$2" os_arch="$3" release sha
+  release="repos/actions/runner/releases/tags/v${ver}"
+
+  sha="$(gh api "$release" --jq ".assets[] | select(.name == \"${pkg}\") | .digest" 2>/dev/null \
+    | sed 's/^sha256://' | head -n 1 || true)"
+  if [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+    printf '%s' "$sha"
+    return 0
+  fi
+
+  sha="$(gh api "$release" --jq '.body' 2>/dev/null \
+    | tr -d '\r' \
+    | sed -n "s/.*<!-- BEGIN SHA ${os_arch} -->\([0-9a-f]\{64\}\)<!-- END SHA ${os_arch} -->.*/\1/p" \
+    | head -n 1 || true)"
+  if [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+    printf '%s' "$sha"
+  fi
+  return 0
+}
+
+# 등록 권한이 없으면 설치 디렉토리나 다운로드를 만들기 전에 중단한다.
+URL="https://github.com/${SCOPE}"
+if [[ "$SCOPE_TYPE" == "repo" ]]; then
+  LIST_API="repos/${SCOPE}/actions/runners"
+else
+  LIST_API="orgs/${SCOPE}/actions/runners"
+fi
+if [[ ! -f "$RUNNER_DIR/.runner" ]]; then
+  echo "==> 등록 토큰 발급 (${SCOPE_TYPE}: ${SCOPE})"
+  TOKEN="$(gh api -X POST "$LIST_API/registration-token" --jq .token)"
+  [[ -n "$TOKEN" && "$TOKEN" != null ]] || { echo "error: 등록 토큰이 비어 있습니다" >&2; exit 1; }
+fi
+
+mkdir -p "$(dirname "$RUNNER_DIR")"
+created=false
+if mkdir "$RUNNER_DIR" 2>/dev/null; then created=true; fi
+cd "$RUNNER_DIR"
+RUNNER_DIR="$(pwd -P)"
+
+# 같은 디렉토리에 등록/정리가 겹치지 않도록 열린 디렉토리 자체를 잠근다.
+# 자식 프로세스가 끝나도 셸의 fd 9가 같은 open file description을 유지한다.
+exec 9< .
+locked=false
+if command -v python3 >/dev/null; then
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' || {
+    echo "error: 다른 작업이 러너 경로를 사용 중입니다: $RUNNER_DIR" >&2
+    exit 1
+  }
+  [[ . -ef "$RUNNER_DIR" ]] || { echo "error: 설치 경로가 변경되었습니다" >&2; exit 1; }
+  locked=true
+fi
+download_dir=""
+cleanup_install() {
+  local status=$? entry
+  if [[ -n "$download_dir" ]]; then rm -rf -- "$download_dir"; fi
+  # 이 호출이 새로 만든 경로에 한해서만 되돌린다. config.sh가 이미
+  # 등록/인증 정보나 작업 공간을 만들었으면 복구할 수 있게 보존한다.
+  if [[ $status != 0 ]] && $created && $locked &&
+      [[ . -ef "$RUNNER_DIR" && ! -e .runner && ! -e .credentials &&
+         ! -e .credentials_rsaparams && ! -e .service && ! -e _work ]]; then
+    shopt -s nullglob dotglob
+    for entry in *; do
+      case "$entry" in
+        bin|externals|config.sh|env.sh|run.sh|safe_sleep.sh|run-helper.*.template|_diag|.env|.path) ;;
+        *) return "$status" ;;
+      esac
+    done
+    cd / && rm -rf -- "$RUNNER_DIR"
+  fi
+  return "$status"
+}
+trap cleanup_install EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
 OS="osx"; [[ "$(uname -s)" == "Linux" ]] && OS="linux"
 ARCH="x64"; [[ "$(uname -m)" == "arm64" || "$(uname -m)" == "aarch64" ]] && ARCH="arm64"
 
-VER="$(gh api repos/actions/runner/releases/latest --jq '.tag_name' | sed 's/^v//')"
-PKG="actions-runner-${OS}-${ARCH}-${VER}.tar.gz"
-
-mkdir -p "$RUNNER_DIR"
-cd "$RUNNER_DIR"
-
 if [[ ! -x ./config.sh ]]; then
+  VER="$(gh api repos/actions/runner/releases/latest --jq '.tag_name' | sed 's/^v//')"
+  PKG="actions-runner-${OS}-${ARCH}-${VER}.tar.gz"
+  # 공식 릴리스가 게시한 SHA-256 으로 검증한 뒤에만 푼다. 값을 못 구하면 내려받지도 않는다.
+  EXPECTED_SHA256="$(runner_package_sha256 "$VER" "$PKG" "${OS}-${ARCH}")"
+  if [[ -z "$EXPECTED_SHA256" ]]; then
+    echo "error: 릴리스 v${VER} 에서 ${PKG} 의 공식 SHA-256 을 찾지 못했습니다 — 검증 없이 설치하지 않습니다" >&2
+    exit 1
+  fi
+
   echo "==> 러너 에이전트 v${VER} 다운로드 (${OS}-${ARCH})"
-  curl -fSL -o "$PKG" \
+  download_dir="$(mktemp -d "${TMPDIR:-/tmp}/coarc-download.XXXXXXXX")"
+  archive="$download_dir/runner.tar.gz"
+  curl -fSL -o "$archive" \
     "https://github.com/actions/runner/releases/download/v${VER}/${PKG}"
-  tar xzf "$PKG" && rm -f "$PKG"
+
+  ACTUAL_SHA256="$(sha256_file "$archive")"
+  if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
+    echo "error: ${PKG} 의 SHA-256 이 공식 릴리스 값과 다릅니다 — 다운로드를 폐기하고 중단합니다" >&2
+    echo "       공식 릴리스 : ${EXPECTED_SHA256}" >&2
+    echo "       받은 파일   : ${ACTUAL_SHA256}" >&2
+    exit 1
+  fi
+  echo "==> SHA-256 일치 (공식 릴리스 값)"
+
+  tar xzf "$archive"
+  rm -rf -- "$download_dir"
+  download_dir=""
 else
   echo "==> 기존 러너 에이전트 사용 ($RUNNER_DIR)"
 fi
@@ -132,16 +255,6 @@ fi
 if [[ -f "${RUNNER_DIR}/.runner" ]]; then
   echo "==> 이미 등록된 러너입니다 (${RUNNER_DIR}/.runner 존재) — 재등록 없이 다음 단계로 진행"
 else
-  if [[ "$SCOPE_TYPE" == "repo" ]]; then
-    API_PATH="repos/${SCOPE}/actions/runners/registration-token"
-    LIST_API="repos/${SCOPE}/actions/runners"
-    URL="https://github.com/${SCOPE}"
-  else
-    API_PATH="orgs/${SCOPE}/actions/runners/registration-token"
-    LIST_API="orgs/${SCOPE}/actions/runners"
-    URL="https://github.com/${SCOPE}"
-  fi
-
   # 이름 충돌 자동 회피: 같은 스코프에 동일 이름의 러너가 이미 있으면
   # config.sh --unattended가 프롬프트 없이 그냥 실패한다. 기존 이름 목록을
   # 조회해 충돌하면 -2, -3 ... 접미사를 붙여 고유한 이름을 찾는다.
@@ -156,15 +269,14 @@ else
     echo "==> 이름 충돌 감지 (${SCOPE_TYPE} ${SCOPE}에 '${BASE_NAME}' 이미 존재) → '${RUNNER_NAME}'로 자동 지정"
   fi
 
-  echo "==> 등록 토큰 발급 (${SCOPE_TYPE}: ${SCOPE})"
-  TOKEN="$(gh api -X POST "$API_PATH" --jq .token)"
-
   echo "==> 러너 구성: name=${RUNNER_NAME} labels=${LABELS}${RUNNER_GROUP:+ group=$RUNNER_GROUP}"
   CONFIG_ARGS=(--url "$URL" --token "$TOKEN" --name "$RUNNER_NAME" --labels "$LABELS" --unattended)
   [[ -n "$RUNNER_GROUP" ]] && CONFIG_ARGS+=(--runnergroup "$RUNNER_GROUP")
   ./config.sh "${CONFIG_ARGS[@]}"
 fi
 
+created=false
+exec 9<&-
 # 공유 tool-cache 설정 (.env에 RUNNER_TOOL_CACHE 기록)
 if [[ -n "$TOOL_CACHE" ]]; then
   mkdir -p "$TOOL_CACHE"
@@ -173,6 +285,21 @@ if [[ -n "$TOOL_CACHE" ]]; then
   else
     echo "RUNNER_TOOL_CACHE=${TOOL_CACHE}" >> .env
     echo "==> .env에 RUNNER_TOOL_CACHE=${TOOL_CACHE} 추가"
+  fi
+fi
+
+# 도구 캐시 시드 (--seed-from) — 새 러너가 같은 맥의 기존 러너 도구 폴더를 복제해 시작한다.
+# 이미 _work/_tool 이 채워진 러너(재실행 · 서비스 전환)와 공유 tool-cache 를 쓰는 러너에는 손대지 않는다.
+# 실패해도 러너는 빈 캐시로 정상 시작하므로 등록은 계속 진행한다.
+if [[ -n "$SEED_FROM" ]]; then
+  if [[ -n "$TOOL_CACHE" ]]; then
+    echo "==> 공유 tool-cache(${TOOL_CACHE})를 쓰므로 도구 캐시 시드를 건너뜁니다"
+  elif [[ -n "$(ls -A "${RUNNER_DIR}/_work/_tool" 2>/dev/null)" ]]; then
+    echo "==> ${RUNNER_DIR}/_work/_tool 이 이미 있어 도구 캐시 시드를 건너뜁니다"
+  else
+    echo "==> 도구 캐시 시드: ${SEED_FROM} → ${RUNNER_DIR}"
+    "$(cd "$(dirname "$0")" && pwd)/seed-runner-tools.sh" --from "$SEED_FROM" --to "$RUNNER_DIR" \
+      || echo "warn: 도구 캐시 시드에 실패했습니다 — 러너는 빈 캐시로 시작합니다" >&2
   fi
 fi
 
@@ -260,11 +387,12 @@ boot_readiness_report() {
     warned=true
     if [[ "$filevault" == *"FileVault is On"* ]]; then
       echo "  ⚠️  자동 로그인 꺼짐 + FileVault On — 재부팅 후 디스크 잠금해제(=로그인) 전까지 러너가 뜨지 않습니다"
-      echo "      · 무인 재부팅  : sudo fdesetup authrestart   (이번 부팅 1회만 잠금해제를 건너뜀)"
-      echo "      · 완전 무인화  : 전용기라면 FileVault를 끄고 시스템 설정 > 사용자 및 그룹 > 자동 로그인 지정"
+      echo "      · 계획된 재부팅 : sudo fdesetup authrestart   (FileVault 사용자 암호를 입력하면 이번 부팅 1회만 잠금해제를 건너뜀)"
+      echo "      · 정전 등 예기치 않은 재부팅은 사람이 잠금해제해야 합니다 — FileVault는 끄지 말고 유지하세요"
     else
       echo "  ⚠️  자동 로그인 꺼짐 — 재부팅 후 로그인해야 러너가 뜹니다 (LaunchAgent는 GUI 로그인 시 로드)"
       echo "      · 시스템 설정 > 사용자 및 그룹 > 자동 로그인에서 이 계정을 지정하세요"
+      echo "      · FileVault(디스크 암호화)가 꺼져 있다면 먼저 켜세요 — 켜면 자동 로그인은 쓸 수 없으니 계획된 재부팅은 sudo fdesetup authrestart 로 합니다"
     fi
   fi
 

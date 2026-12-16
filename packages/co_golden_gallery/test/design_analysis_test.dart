@@ -178,9 +178,12 @@ void main() {
               as Map<String, Object?>;
       known['issue'] = 'javascript:alert(1)';
       writeAnalysedSource(root, report: report);
-      final finding = light(
-        scanGallerySources([root]),
-      ).designComparison!.analysis!.details!.findings.last;
+      final finding = light(scanGallerySources([root]))
+          .designComparison!
+          .analysis!
+          .details!
+          .findings
+          .last;
 
       expect(finding.known, isTrue);
       expect(finding.knownIssue, isNull);
@@ -234,7 +237,7 @@ void main() {
   });
 
   group('page', () {
-    test('embeds findings, marks, and the tolerant mode', () async {
+    test('embeds findings, coordinates, and the tolerance map', () async {
       writeAnalysedSource(root);
       final (code, _, _) = await run([
         'build',
@@ -248,16 +251,11 @@ void main() {
       expect(code, 0);
       final html = File(p.join(output.path, 'index.html')).readAsStringSync();
 
-      expect(html, contains('id="analysis-panel"'));
-      expect(html, contains('aria-label="디자인 차이 목록"'));
-      expect(html, contains('<option value="tolerant">허용 오차 차이</option>'));
-      expect(html, contains('<option value="diff">RGBA 차이 이미지</option>'));
-      expect(html, contains('id="reference-marks"'));
-      expect(html, contains('id="render-marks"'));
-      expect(html, contains('id="diff-marks"'));
-      expect(html, contains('id="show-regions"'));
-      expect(html, contains('<span class="legend legend-mask">가림</span>'));
-      expect(html, contains('data-design-status="fail"'));
+      expect(html, contains('data-design-only="false"'));
+      expect(
+        html,
+        contains('data-design-status="fail" data-design-match="true"'),
+      );
       expect(html, contains('디자인 불일치 · 오류 2 · 경고 1'));
 
       final item =
@@ -308,12 +306,13 @@ void main() {
         output.path,
       ]);
       expect(code, 0);
-      final style = RegExp(r'<style>(.*?)</style>', dotAll: true)
-          .firstMatch(
-            File(p.join(output.path, 'index.html')).readAsStringSync(),
-          )!
-          .group(1)!
-          .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
+      final style =
+          RegExp(r'<style id="gallery-layout">(.*?)</style>', dotAll: true)
+              .firstMatch(
+                File(p.join(output.path, 'index.html')).readAsStringSync(),
+              )!
+              .group(1)!
+              .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
       final widths = [
         for (final rule in RegExp(r'([^{}]+)\{([^{}]*)\}').allMatches(style))
           if (RegExp(r'\.frame|#compare-stage.* img').hasMatch(rule[1]!) &&
@@ -410,9 +409,9 @@ void main() {
         summaryPath,
       ]);
       expect(code, 0);
-      final summary =
-          jsonDecode(File(summaryPath).readAsStringSync())
-              as Map<String, Object?>;
+      final summary = jsonDecode(
+        File(summaryPath).readAsStringSync(),
+      ) as Map<String, Object?>;
 
       expect(summary['designComparisons'], 1);
       expect(summary['designVerdicts'], {
@@ -466,9 +465,9 @@ void main() {
         summaryPath,
       ]);
       expect(code, 0);
-      final summary =
-          jsonDecode(File(summaryPath).readAsStringSync())
-              as Map<String, Object?>;
+      final summary = jsonDecode(
+        File(summaryPath).readAsStringSync(),
+      ) as Map<String, Object?>;
       // The exact status is `different` (anti-aliasing), the verdict passes.
       expect(summary['designDifferences'], isEmpty);
       expect(summary['designVerdicts'], containsPair('pass', 1));

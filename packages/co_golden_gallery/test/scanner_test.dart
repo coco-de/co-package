@@ -87,9 +87,8 @@ void main() {
   });
 
   test('reports images that a manifest names but that do not exist', () {
-    File(
-      p.join(root.path, 'images', 'auth', 'login', 'phone__dark__ko.png'),
-    ).deleteSync();
+    File(p.join(root.path, 'images', 'auth', 'login', 'phone__dark__ko.png'))
+        .deleteSync();
 
     final scan = scanGallerySources([root]);
 

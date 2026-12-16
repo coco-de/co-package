@@ -28,15 +28,8 @@ the captures as a searchable HTML gallery.
 
 ```yaml
 dev_dependencies:
-  co_golden:
-    git:
-      url: https://github.com/coco-de/co-package.git
-      path: packages/co_golden
-      ref: co_golden-v<version>
+  co_golden: ^0.4.0
 ```
-
-Pin a release tag, and use the **same ref for every package of your
-workspace** that depends on co_golden (see the repository README).
 
 Declare the tags the matrix adds in `dart_test.yaml`:
 
@@ -260,6 +253,43 @@ What it compares:
 - **Setup checks** that need no design: fonts that silently fell back to the
   test font, images captured before they were decoded, frame size and text
   scale mismatches.
+
+The inspector excludes unpainted layout candidates and content fully covered
+by later opaque Stack or Overlay entries. Editable text geometry includes the
+outer line leading that selection boxes omit. Text split across adjacent links
+is compared as one design line, including each link's style.
+
+Visual fragments attributed to one rendered element produce one finding;
+its severity uses the largest original connected fragment, while its total
+pixel area remains the sum of every fragment. Grouping cannot turn many tiny
+edges into a fictitious large connected defect.
+The complete connected regions, pixel counts, maps and pixel verdict remain
+unchanged. Verified matching loaded text can carry an informational raster
+finding only when its declared font, weight, metrics, opaque color and solid
+background match, its ink mass is comparable, and at least 99.5% of ink mass
+has bidirectional shape support within the existing positional tolerance.
+Changed text, missing ink, unloaded fonts and incorrect styles remain actionable.
+The text proof uses the existing horizontal text-pixel and vertical pixel radii and normalizes
+solid backgrounds only within the existing property-color tolerance. Comparable
+text ink mass means a ratio from 2/3 to 3/2; this alone is never evidence.
+Palette evidence tests encoded-sRGB and linear-sRGB alpha interpolation, choosing
+one model for an entire glyph with the fewest foreign pixels. The same 2 RGB
+residual and 0.5% foreign-pixel limit apply to either model.
+Named icon evidence additionally requires identical resolved color, stroke and
+geometry, and uses a tighter ink-mass ratio (0.9–1.1). Supply optional
+`GoldenComponentMapping.resolvedReaders` to read inherited paint from the
+widget's actual `BuildContext`; unavailable readers provide no evidence.
+
+Optional IMAGE-paint `sourceDigest` (`sha1:` or `sha256:`) and `imageFit` can
+establish texture provenance. Sampling evidence requires the observed asset's
+identical encoded bytes, decoded dimensions, fit, center alignment, visible
+clip, corner radii, opacity and untransformed geometry. Unknown custom paths,
+tint, repeat, mirroring and wrong assets fail closed. At least 99.5% of 3×3
+low-frequency samples must satisfy the existing color tolerance, with mean
+ΔE ≤ min(1, colorDeltaE / 3). No evidence changes raw pixels or acceptance.
+Optional `text.horizontalAnchor` describes container alignment separately from
+paragraph `align`, so intrinsic glyph advance differences do not change a
+centered label into a left-anchored comparison.
 
 Each finding has a category, a severity, a Korean message, the property
 differences (design → implementation), the design node (id, layer path, text

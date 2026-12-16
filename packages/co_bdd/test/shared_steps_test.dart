@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:co_bdd/co_bdd.dart';
 import 'package:co_bdd/shared_steps.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -201,6 +202,37 @@ void main() {
 
       await theTextShouldBeDisplayed(driver, '로그인 성공');
       await expectFails(() => theTextShouldBeDisplayed(driver, '실패'));
+    });
+
+    testWidgets('theTextShouldNotBeDisplayed uses exact matches', (
+      tester,
+    ) async {
+      final driver = await pump(tester, const Text('Draft saved'));
+
+      await theTextShouldNotBeDisplayed(driver, 'Draft');
+      await theTextShouldNotBeDisplayed(driver, 'Save failed');
+      await expectFails(
+        () => theTextShouldNotBeDisplayed(driver, 'Draft saved'),
+      );
+    });
+
+    testWidgets('text absence uses default offstage and opacity behavior', (
+      tester,
+    ) async {
+      final driver = await pump(
+        tester,
+        const Column(
+          children: [
+            Offstage(child: Text('Offstage text')),
+            Opacity(opacity: 0, child: Text('Transparent text')),
+          ],
+        ),
+      );
+
+      await theTextShouldNotBeDisplayed(driver, 'Offstage text');
+      await expectFails(
+        () => theTextShouldNotBeDisplayed(driver, 'Transparent text'),
+      );
     });
 
     testWidgets('iShouldSeeWidgets counts exactly', (tester) async {

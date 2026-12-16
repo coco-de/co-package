@@ -174,9 +174,8 @@ void main() {
   });
 
   test('fails when a manifest names a missing image', () async {
-    File(
-      p.join(root.path, 'images', 'auth', 'login', 'phone__dark__ko.png'),
-    ).deleteSync();
+    File(p.join(root.path, 'images', 'auth', 'login', 'phone__dark__ko.png'))
+        .deleteSync();
 
     final (code, _, err) = await run([
       'build',
@@ -218,16 +217,46 @@ void main() {
       galleryUsageError,
     );
     expect(
-      (await run([
-        'build',
-        '-i',
-        root.path,
-        '--link',
-        'x=javascript:alert(1)',
-      ])).$1,
+      (await run(['build', '-i', root.path, '--link', 'x=javascript:alert(1)']))
+          .$1,
       galleryUsageError,
     );
   });
+
+  test('links reports beside the generated gallery', () async {
+    final (code, _, _) = await run([
+      'build',
+      '-i',
+      root.path,
+      '-o',
+      output.path,
+      '--link',
+      'Report=design-report.md',
+    ]);
+    expect(code, 0);
+    expect(
+      File(p.join(output.path, 'index.html')).readAsStringSync(),
+      contains('href="design-report.md"'),
+    );
+  });
+
+  for (final url in [
+    'javascript:alert(1)',
+    'data:text/html,test',
+    'file:///tmp/test',
+    '//outside.example/report',
+    '/report.md',
+    '../report.md',
+    '%2e%2e/report.md',
+    r'..\report.md',
+  ]) {
+    test('rejects unsafe report link $url', () async {
+      expect(
+        (await run(['build', '-i', root.path, '--link', 'Report=$url'])).$1,
+        galleryUsageError,
+      );
+    });
+  }
 
   test('fails on an input directory that does not exist', () async {
     final (code, _, _) = await run([

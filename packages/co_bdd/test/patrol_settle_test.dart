@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:co_bdd/co_bdd.dart';
 import 'package:co_bdd/shared_steps.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
@@ -14,6 +15,19 @@ void main() {
       platformAutomator: _UnusedPlatform(),
     ),
   );
+
+  testWidgets('theTextShouldNotBeDisplayed reads the Patrol widget tree', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Text('Draft saved')));
+    final patrol = driver(tester);
+
+    await theTextShouldNotBeDisplayed(patrol, 'Draft');
+    await expectLater(
+      theTextShouldNotBeDisplayed(patrol, 'Draft saved'),
+      throwsA(isA<TestFailure>()),
+    );
+  });
 
   testWidgets('existing settle keeps its five-second pump', (tester) async {
     await tester.pumpWidget(const SizedBox());

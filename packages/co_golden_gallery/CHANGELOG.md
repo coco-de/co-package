@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.6.0-beta.4](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.3...co_golden_gallery-v0.6.0-beta.4) (2026-12-15)
+
+### 버그 수정
+
+- 디자인 차이 필터를 켜거나 끌 때 갤러리 목록을 다시 만들지 않아 큰 캡처 세트에서도 빠르게 반응합니다.
+
+## [0.6.0-beta.3](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.2...co_golden_gallery-v0.6.0-beta.3) (2026-12-15)
+
+### 버그 수정
+
+- 큰 갤러리에서 브라우저 초기화를 단축하고 버튼을 사용할 수 있을 때까지 준비 상태를 보여 줍니다.
+
+## [0.6.0-beta.2](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.1...co_golden_gallery-v0.6.0-beta.2) (2026-12-14)
+
+### 버그 수정
+
+- 좁은 화면에서 긴 시나리오 제목과 이미지 표가 페이지 폭을 늘리지 않도록 수정했습니다. 이미지 다이얼로그가 뷰포트 안에 표시됩니다.
+
+## [0.6.0-beta.1](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.5.1...co_golden_gallery-v0.6.0-beta.1) (2026-12-14)
+
+### 의존성
+
+- CoUI Web을 0.203.0으로 올리고 갤러리의 CSS와 브라우저 번들을 다시 생성했습니다.
+- Jaspr 0.24.0-beta.3을 사용합니다. 갤러리를 실행하려면 Dart 3.13 이상이 필요합니다.
+
+## [0.5.1](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.5.0...co_golden_gallery-v0.5.1) (2026-12-07)
+
+### 버그 수정
+
+- 이미지 비교 다이얼로그에서 긴 분석 항목과 코드 위치가 패널 너비 안에서 줄바꿈됩니다.
+
+## [0.5.0](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.4.0...co_golden_gallery-v0.5.0) (2026-12-07)
+
+### 기능
+
+- CoUI Web 0.197.1과 bloc_signals로 갤러리 검색, 필터, 테마, 이미지 비교 화면을 재구축했습니다. ([#169](https://github.com/coco-de/co-package/pull/169))
+- CoUI 다이얼로그 바깥을 탭하거나 Escape를 누르면 이미지 미리보기가 닫히고 썸네일로 포커스가 돌아갑니다.
+- 생성한 HTML에 브라우저 클라이언트와 CoUI 스타일을 포함합니다.
+
+## [0.4.0](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.3.1...co_golden_gallery-v0.4.0) (2026-12-03)
+
+
+### 기능
+
+* **examples:** apply latest CoUI and deploy all playgrounds ([85ec91c](https://github.com/coco-de/co-package/commit/85ec91c17c9e7d308c7cea2c9718f5480a20e52a))
+* **examples:** refresh all playgrounds with latest CoUI and Pages deployment ([d8b5c12](https://github.com/coco-de/co-package/commit/d8b5c12e234a25cb9cd86c348d3cb6f678185f47))
+* **examples:** refresh CoUI playgrounds and GitHub Pages ([#126](https://github.com/coco-de/co-package/issues/126)) ([85ec91c](https://github.com/coco-de/co-package/commit/85ec91c17c9e7d308c7cea2c9718f5480a20e52a))
+
+
+### 버그 수정
+
+* **co-golden-gallery:** 🐛 갤러리 옆 보고서의 상대 링크 지원 ([e3ecdb2](https://github.com/coco-de/co-package/commit/e3ecdb2ca0251dc63e48fd8bebc6b33add0686d5))
+* **co-golden:** 🐛 디자인 분석 오판과 갤러리 보고서 링크 개선 ([#134](https://github.com/coco-de/co-package/issues/134)) ([1c57775](https://github.com/coco-de/co-package/commit/1c57775df01c58dc90614ed5c5417366dadcf612))
+* **co-golden:** 🐛 숨김·빈 글상자·줄 수 분석 오판과 갤러리 보고서 링크 개선 ([1c57775](https://github.com/coco-de/co-package/commit/1c57775df01c58dc90614ed5c5417366dadcf612))
+
+
+### 문서
+
+* **co-golden-gallery:** 📝 골든 갤러리와 기준 이미지를 S3 에 보관하는 방법 ([#122](https://github.com/coco-de/co-package/issues/122)) ([5247599](https://github.com/coco-de/co-package/commit/5247599add58a2359d9d16d293ad0b0980bb47b4))
+
 ## [0.3.1](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.3.0...co_golden_gallery-v0.3.1) (2026-10-26)
 
 

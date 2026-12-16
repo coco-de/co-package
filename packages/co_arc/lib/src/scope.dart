@@ -17,6 +17,10 @@ final class Scope {
 
   String get apiBase => isOrg ? 'orgs/$name' : 'repos/$name';
 
+  bool matchesRunnerUrl(String? url) =>
+      url?.toLowerCase().replaceFirst(RegExp(r'/$'), '') ==
+      'https://github.com/${name.toLowerCase()}';
+
   String get label => isOrg ? 'org $name' : 'repo $name';
 
   /// scripts/register-runner.sh · remove-runner.sh 에 넘길 인자.
