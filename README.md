@@ -1,7 +1,7 @@
 # co-package
 
 Dart and Flutter packages from Cocode for testing, demo data, file storage,
-and EPUB processing.
+EPUB processing and pen input.
 
 [![CI](https://github.com/coco-de/co-package/actions/workflows/ci.yml/badge.svg)](https://github.com/coco-de/co-package/actions/workflows/ci.yml)
 
@@ -19,6 +19,7 @@ and EPUB processing.
 | [`co_golden_gallery`](packages/co_golden_gallery/README.md) | Single-file HTML gallery for co_golden captures and golden PNG trees; images local, copied, or served from a bucket. |
 | [`co_storage`](packages/co_storage/README.md) | File storage for Dart servers — one `Disk` API over S3, R2, MinIO, local disk and memory (a [dox_storage](packages/co_storage/FORK.md) fork), plus signed direct uploads whose storage keys never leave the server. |
 | [`open_epub_engine`](packages/open_epub_engine/README.md) | Pure Dart EPUB 2/3 parser, object model, and CFI locator engine. |
+| [`pencil_live_ink`](packages/pencil_live_ink/README.md) | Draw the Apple Pencil stroke in progress with PencilKit over a Flutter canvas on iPad. |
 
 ## Depending on these packages
 

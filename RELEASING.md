@@ -27,7 +27,7 @@ once their prerequisites appear on pub.dev.
 
 | Order | Packages | Prerequisites |
 | --- | --- | --- |
-| 1 | `co_arc`, `co_bdd`, `co_demo_prefs`, `co_faker`, `co_golden`, `co_site_metadata`, `co_storage`, `open_epub_engine` | Hosted dependencies already available |
+| 1 | `co_arc`, `co_bdd`, `co_demo_prefs`, `co_faker`, `co_golden`, `co_site_metadata`, `co_storage`, `open_epub_engine`, `pencil_live_ink` | Hosted dependencies already available |
 | 2 | `co_demo_world` | `co_demo_prefs ^1.0.1`, `co_faker >=0.13.1 <0.15.0` |
 | 3 | `co_golden_gallery` | `coui_web ^0.192.0` |
 

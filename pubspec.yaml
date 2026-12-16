@@ -19,6 +19,7 @@ workspace:
   - packages/co_site_metadata
   - packages/co_storage # dox_storage 코어 포크 + 서명된 직접 업로드 (서버 경유 자격증명)
   - packages/open_epub_engine
+  - packages/pencil_live_ink
 
 dev_dependencies:
   lints: ^6.0.0

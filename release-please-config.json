@@ -43,6 +43,7 @@
     "packages/co_faker": { "component": "co_faker", "bump-minor-pre-major": true },
     "packages/co_demo_prefs": { "component": "co_demo_prefs", "bump-minor-pre-major": true },
     "packages/co_demo_world": { "component": "co_demo_world", "bump-minor-pre-major": true, "initial-version": "0.1.0" },
-    "packages/co_storage": { "component": "co_storage", "bump-minor-pre-major": true, "initial-version": "0.1.0" }
+    "packages/co_storage": { "component": "co_storage", "bump-minor-pre-major": true, "initial-version": "0.1.0" },
+    "packages/pencil_live_ink": { "component": "pencil_live_ink", "bump-minor-pre-major": true, "initial-version": "0.1.0" }
   }
 }

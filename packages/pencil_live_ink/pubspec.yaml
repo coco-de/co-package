@@ -1,0 +1,29 @@
+name: pencil_live_ink
+description: Draws the Apple Pencil stroke in progress with PencilKit over your Flutter canvas on iPad, while your app keeps recording the stroke.
+version: 0.1.0
+repository: https://github.com/coco-de/co-package/tree/main/packages/pencil_live_ink
+issue_tracker: https://github.com/coco-de/co-package/issues
+topics:
+  - apple-pencil
+  - pencilkit
+  - drawing
+  - handwriting
+resolution: workspace
+
+environment:
+  sdk: ">=3.11.0 <4.0.0"
+  flutter: ">=3.41.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: PencilLiveInkPlugin
