@@ -11,6 +11,13 @@
 - Read context-resolved component properties, including named icons and their inherited paint.
 - Explain icon and image sampling differences only with verified geometry, paint and source-byte evidence.
 
+## [0.4.2](https://github.com/coco-de/co-package/compare/co_golden-v0.4.1...co_golden-v0.4.2) (2026-12-17)
+
+
+### 버그 수정
+
+* **co-golden:** 🐛 디자인 리포트 오탐 다섯 가지 — 숨긴 글자 · 중첩 컴포넌트 · 아이콘 세트 · 입력 칸 줄 상자 · 흐린 글자색 ([#127](https://github.com/coco-de/co-package/issues/127)) ([2558050](https://github.com/coco-de/co-package/commit/25580506a8441421b599e580cfefface29b4a316))
+
 ## [0.4.1](https://github.com/coco-de/co-package/compare/co_golden-v0.4.0...co_golden-v0.4.1) (2026-12-03)
 
 
