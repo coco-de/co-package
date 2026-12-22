@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/coco-de/co-package/compare/co_arc-v0.4.0...co_arc-v0.5.0) (2026-12-22)
+
+
+### 기능
+
+* **co_arc:** 저장소를 고르지 않으면 조직 전체 러너로 등록 ([#186](https://github.com/coco-de/co-package/issues/186)) ([e871ae8](https://github.com/coco-de/co-package/commit/e871ae8a4a4f6994ffd62967590c438e547d1fad))
+
 ## [0.4.0](https://github.com/coco-de/co-package/compare/co_arc-v0.3.0...co_arc-v0.4.0) (2026-12-17)
 
 
