@@ -192,7 +192,6 @@ esac
     key(KeyCode.rune, 'a');
     final loadRepos = key(KeyCode.tab)!;
     send((await loadRepos())!);
-    expect(key(KeyCode.enter), isNull);
     send(PasteMsg('team/'));
     expect(key(KeyCode.enter), isNull);
     key(KeyCode.escape);
@@ -208,6 +207,38 @@ esac
       'original/private',
     ]);
   });
+
+  for (final current in ['other-org', 'other-org/mobile']) {
+    test('현재 대상이 $current일 때 저장소를 고르지 않으면 조직 전체로 등록한다', () async {
+      model = model.copyWith(scope: Scope.parse(current));
+      var load = key(KeyCode.rune, 'a')!;
+      if (model.scope.isOrg) load = key(KeyCode.tab)!;
+      send((await load())!);
+      expect(model.view().content, contains('org other-org (조직 전체)'));
+
+      // 체크를 모두 풀고 검색칸으로 돌아와도 미선택으로 본다.
+      key(KeyCode.down);
+      expect(model.view().content, contains('repo other-org/mobile'));
+      expect(model.view().content, isNot(contains('조직 전체')));
+      key(KeyCode.space);
+      key(KeyCode.space);
+      key(KeyCode.up);
+
+      // 검색어만 입력한 상태는 대상이 확정되지 않았으므로 등록하지 않는다.
+      send(PasteMsg('mob'));
+      expect(key(KeyCode.enter), isNull);
+      for (var i = 0; i < 3; i++) {
+        key(KeyCode.backspace);
+      }
+
+      final register = withTempConfig(() => key(KeyCode.enter))!;
+      expect((await register() as ExecMsg).args.take(2), [
+        '--org',
+        'other-org',
+      ]);
+      expect(model.scope.apiBase, 'orgs/other-org');
+    });
+  }
 
   test('조직 조회 403 화면에서 a로 저장소 러너를 등록한다', () async {
     model = model.copyWith(

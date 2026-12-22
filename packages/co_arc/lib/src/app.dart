@@ -980,6 +980,8 @@ final class AppModel extends Model {
 
   Scope? _pickerTarget(String value) {
     final organizations = scopeList!.organizations;
+    // 저장소 탭에서 아무것도 고르지 않으면 조직 전체에서 쓰는 러너로 등록한다.
+    if (!organizations && value.isEmpty) return Scope.org(scopeList!.owner!);
     final name = value.isEmpty ? scope.name : value;
     final parts = name.split('/');
     if (parts.length != (organizations ? 1 : 2) ||
@@ -1512,7 +1514,7 @@ final class AppModel extends Model {
         : null;
     final hint = target == null
         ? '↑↓ 대상 선택 또는 ${organizations ? '조직명' : 'owner/repo'} 입력'
-        : 'Enter 등록 · ${target.label}';
+        : 'Enter 등록 · ${target.label}${target.isOrg ? ' (조직 전체)' : ''}';
     return [
       register ? ' 등록 대상 선택 · $tab · Tab 전환' : ' 조직 선택',
       ' ${scopeCursor == -1 ? '▶' : ' '} 검색/직접 입력> ${_renderInput()}',
@@ -1563,7 +1565,10 @@ final class AppModel extends Model {
     const rows = <(String, String)>[
       ('↑/↓, j/k', '러너 선택 이동'),
       ('r', '러너 목록과 로컬 상태 갱신 (저장소 15초, 조직 1분 이상)'),
-      ('a', '등록할 조직/저장소 선택 · Tab 전환 · Space 저장소 복수 선택 · Enter 등록 · Esc 취소'),
+      (
+        'a',
+        '등록할 조직/저장소 선택 · Tab 전환 · Space 저장소 복수 선택 · 저장소 미선택 시 조직 전체 · Enter 등록 · Esc 취소',
+      ),
       (
         'A',
         '이름/라벨을 직접 입력해 등록 — "이름 라벨1,라벨2" (빈 입력은 현재 대상에 자동 이름으로 등록). '
