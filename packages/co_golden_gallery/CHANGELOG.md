@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0-beta.5](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.4...co_golden_gallery-v0.6.0-beta.5) (2026-12-31)
+
+### 기능
+
+- `--baseline <버전>=<디렉터리>`로 이전 버전의 캡처를 하나 이상 넘기면 화면별로 달라진 픽셀, 크기 변경, 추가와 삭제를 비교합니다.
+- 갤러리에서 비교 버전을 고르고 바뀐 화면만 볼 수 있습니다. 이미지 다이얼로그에서 Figma 시안과 이전 버전을 바꿔 가며 겹쳐 보기, 나란히 보기, 차이 이미지로 확인합니다.
+- `--summary` JSON의 `versionComparisons`와 `--version-report` Markdown으로 버전 차이와 새로 생긴 디자인 불일치를 확인합니다.
+
 ## [0.6.0-beta.4](https://github.com/coco-de/co-package/compare/co_golden_gallery-v0.6.0-beta.3...co_golden_gallery-v0.6.0-beta.4) (2026-12-15)
 
 ### 버그 수정

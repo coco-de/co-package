@@ -37,9 +37,9 @@ class ViewerStage extends StatelessComponent {
             mode == CompareMode.split)
           _frame(
             'reference',
-            '${design!['label']} 원본',
+            viewerReferenceTitle(design!),
             design!['reference'] as String,
-            '${design!['label']} 디자인 원본',
+            viewerReferenceTitle(design!),
             marks[_Layer.reference],
           ),
         if (mode == CompareMode.render ||
@@ -47,7 +47,7 @@ class ViewerStage extends StatelessComponent {
             mode == CompareMode.split)
           _frame(
             'render',
-            '실제 구현',
+            design?['version'] == null ? '실제 구현' : '현재 버전',
             item['src'] as String,
             '${item['title']} — ${item['label']}',
             marks[_Layer.render],
@@ -105,6 +105,12 @@ class ViewerStage extends StatelessComponent {
     ],
   );
 }
+
+/// Caption of the image the capture is compared with: a design reference, or
+/// an earlier version.
+String viewerReferenceTitle(JsonObject compared) => compared['version'] == null
+    ? '${compared['label']} 원본'
+    : '이전 버전 · ${compared['label']}';
 
 enum _Layer { reference, render, diff }
 

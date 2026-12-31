@@ -26,6 +26,9 @@ favicon files, and any locally served images together.
   line to fix; selecting a finding outlines it on both images. The
   **디자인 차이만** switch finds variants that need a design look even when
   capture passed.
+- Pass captures of earlier versions with `--baseline` to see what changed since
+  each one, on screen and as JSON or Markdown — see
+  [Comparing versions](#comparing-versions).
 - Images stay local, are copied next to the page, or are served from a URL
   prefix such as an S3 bucket or CDN — see
   [Storing the gallery in S3](#storing-the-gallery-in-s3).
@@ -77,6 +80,8 @@ dart run packages/co_golden_gallery/tool/build_gallery_assets.dart
 | Option | Meaning |
 | --- | --- |
 | `--input`, `-i` | Source root with `runs/` manifests and an `images/` tree. Repeatable. |
+| `--baseline version=dir` | Compare with the capture root of an earlier version. Repeat for more versions; repeat a version to merge several roots. |
+| `--current-version` | Name of the captured version in the comparison, such as `v1.3.0`. |
 | `--output`, `-o` | Directory that receives `index.html` and the favicon files (default `build/golden-gallery`). |
 | `--asset-base-url` | Serve every image from this http(s) prefix plus its gallery path. |
 | `--copy-images` | Copy the images next to `index.html` for a self-contained folder. |
@@ -87,6 +92,7 @@ dart run packages/co_golden_gallery/tool/build_gallery_assets.dart
 | `--link label=url` | Header links. Repeatable. |
 | `--summary file` | Write counts, failed variants, design verdicts, and design findings as JSON (for CI summaries). |
 | `--design-report file` | Write a Markdown report of the design findings, for AI agents and pull request comments. |
+| `--version-report file` | Write a Markdown report of what changed since each `--baseline`. |
 | `--allow-missing` | Build even when a manifest names a missing image. |
 
 Without `--asset-base-url` or `--copy-images`, images are referenced relative
@@ -301,13 +307,82 @@ axes, such as regression baselines, are collected in their own section after
 the matrix suites (`--plain-title`) and are hidden while a device, theme, or
 locale filter is set.
 
+## Comparing versions
+
+The [design comparison](#figma-and-implementation-review) answers "does this
+version match Figma?". `--baseline` adds "what changed since the version we
+shipped?" and combines the two: a screen that matched its design before and no
+longer does is reported first.
+
+```sh
+dart run co_golden_gallery:co_golden_gallery build \
+  --input build/co_golden --current-version v1.3.0 \
+  --baseline v1.2.0=build/baselines/v1.2.0 \
+  --baseline v1.1.0=build/baselines/v1.1.0 \
+  --output build/golden-gallery --copy-images \
+  --summary build/golden-gallery-summary.json \
+  --version-report build/golden-gallery-version-report.md
+```
+
+A baseline is a capture root with the [input layout](#input-layout) of an
+earlier run. Get it from wherever the repository keeps its captures:
+
+```sh
+# Captures uploaded per commit (see "Storing the gallery in S3")
+aws s3 cp "s3://example-bucket/golden/$(git rev-list -n1 v1.2.0)/" \
+  build/baselines/v1.2.0 --recursive --exclude "index.html" --exclude "versions/*"
+```
+
+Upload the `runs/` manifests too when a run will serve as a baseline: they
+carry the earlier design status. Without them variants are still matched by
+image path, but design movement is not reported. A lifecycle rule must keep the
+captures of released versions for as long as you compare with them.
+
+Images are equal when every decoded RGBA pixel is, without tolerance, so
+capture both versions in the same environment (operating system, fonts, and
+Flutter version). Capture the same suites as well: a variant the current run
+does not contain counts as removed.
+
+| Status | Meaning |
+| --- | --- |
+| `unchanged` | Every pixel is equal. |
+| `changed` | Same size, different pixels; has a ratio, regions, and a difference image. |
+| `sizeChanged` | Different dimensions; shown side by side without a ratio. |
+| `added` / `removed` | Only the current / earlier version has the variant. |
+| `undetermined` | Both versions list the variant, but one image is missing. |
+
+**For people.** Thumbnails carry the version status. **비교 버전** selects the
+version and **버전 변경만** keeps variants that need a look. In the viewer,
+**비교 대상** switches between the design and each version, with the same
+overlay, side-by-side, and difference views. Removed screens are listed in
+their own section and do not count as images.
+
+**For machines.** `--summary` gains `versionComparisons`, one entry per
+baseline with `counts`, `designTrends` (`regressed`, `resolved`,
+`stillDifferent`, `stillMatched`), and `changes`. Each change has the variant,
+status, pixel ratio, up to 20 changed regions in image pixels, the image paths
+and design status before and after, and `designReferenceChanged`, which tells a
+Figma update from an implementation regression. Changes do not affect the exit
+code; apply the project's own policy to the summary:
+
+```sh
+# Fail when a screen stopped matching a design that did not change.
+jq -e '[.versionComparisons[].changes[]
+  | select(.designTrend == "regressed" and .designReferenceChanged == false)]
+  | length == 0' build/golden-gallery-summary.json
+```
+
+Difference images are written to `versions/` next to `index.html`. With
+`--copy-images` or `--asset-base-url`, the earlier images of changed and
+removed variants are copied there too, so publish that folder with the page.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | The gallery was written. |
 | 64 | Invalid arguments. |
-| 65 | Unusable input: missing directory, unreadable or foreign manifest, newer schema, missing images, no image at all, or (with `--copy-images`) an image whose path would overwrite a favicon file. |
+| 65 | Unusable input or baseline: missing directory, undecodable image to compare, unreadable or foreign manifest, newer schema, missing images, no image at all, or (with `--copy-images`) an image whose path would overwrite a favicon file. |
 
 Failed variants do not change the exit code — read them from `--summary`, so
 a pipeline can publish the gallery and still fail afterwards.

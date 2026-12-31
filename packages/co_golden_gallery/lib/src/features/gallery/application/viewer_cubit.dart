@@ -19,8 +19,12 @@ enum CompareMode {
 enum MarkKind { finding, region }
 
 typedef ViewerSelection = ({MarkKind kind, int index});
+
+/// `target` is the version label the capture is compared with, or null for
+/// the design reference.
 typedef ViewerState = ({
   int? index,
+  String? target,
   CompareMode mode,
   double opacity,
   bool showRegions,
@@ -32,6 +36,7 @@ class ViewerCubit extends CubitSignal<ViewerState> {
     : super(
         initialState: (
           index: null,
+          target: null,
           mode: CompareMode.render,
           opacity: 50,
           showRegions: false,
@@ -39,8 +44,9 @@ class ViewerCubit extends CubitSignal<ViewerState> {
         ),
       );
 
-  void open(int index, CompareMode mode) => emit((
+  void open(int index, CompareMode mode, {String? target}) => emit((
     index: index,
+    target: target,
     mode: mode,
     opacity: 50,
     showRegions: stateValue.showRegions,
@@ -49,6 +55,7 @@ class ViewerCubit extends CubitSignal<ViewerState> {
 
   void closePreview() => emit((
     index: null,
+    target: stateValue.target,
     mode: CompareMode.render,
     opacity: 50,
     showRegions: stateValue.showRegions,
@@ -66,6 +73,7 @@ class ViewerCubit extends CubitSignal<ViewerState> {
     final state = stateValue;
     emit((
       index: state.index,
+      target: state.target,
       mode: mode ?? state.mode,
       opacity: opacity ?? state.opacity,
       showRegions: showRegions ?? state.showRegions,

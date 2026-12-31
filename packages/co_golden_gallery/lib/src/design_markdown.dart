@@ -1,5 +1,6 @@
 import 'design_analysis.dart';
 import 'design_comparison.dart';
+import 'markdown.dart';
 import 'model.dart';
 
 const int _findingLimit = 40;
@@ -45,7 +46,7 @@ String renderGalleryDesignReport(
   ];
 
   final out = StringBuffer()
-    ..writeln('# ${_text(title)}')
+    ..writeln('# ${markdownText(title)}')
     ..writeln()
     ..writeln(
       'co_golden 이 캡처한 화면과 디자인 원본을 허용 오차 기준으로 비교한 결과입니다. '
@@ -100,7 +101,7 @@ String renderGalleryDesignReport(
         if (analysis.known > 0) '알려진 차이 ${analysis.known}',
       ];
       out.writeln(
-        '- ${_text(_title(scenario, image))}'
+        '- ${markdownText(_title(scenario, image))}'
         '${notes.isEmpty ? '' : ' — ${notes.join(' · ')}'}',
       );
     }
@@ -115,8 +116,8 @@ String renderGalleryDesignReport(
       ..writeln();
     for (final (scenario, image, design) in exactOnly) {
       out.writeln(
-        '- ${_text(_title(scenario, image))} — ${_text(design.summary)} · '
-        '디자인 ${_code(design.reference)}',
+        '- ${markdownText(_title(scenario, image))} — ${markdownText(design.summary)} · '
+        '디자인 ${markdownCode(design.reference)}',
       );
     }
   }
@@ -152,31 +153,31 @@ void _variant(StringBuffer out, _Entry entry) {
     ..writeln()
     ..writeln(
       '## ${galleryVerdictLabels[analysis.verdict]} · '
-      '${_text(_title(scenario, image))}',
+      '${markdownText(_title(scenario, image))}',
     )
     ..writeln();
   final reasons = details?.reasons ?? const <String>[];
   if (reasons.isNotEmpty) {
-    out.writeln('- 판정 이유: ${reasons.map(_code).join(', ')}');
+    out.writeln('- 판정 이유: ${reasons.map(markdownCode).join(', ')}');
   }
-  out.writeln('- ${_text(analysis.line)}');
+  out.writeln('- ${markdownText(analysis.line)}');
   if (details?.pixelDetail case final detail?) {
-    out.writeln('- 픽셀 비교: ${_text(detail)}');
+    out.writeln('- 픽셀 비교: ${markdownText(detail)}');
   }
-  out.writeln('- 리포트: ${_code(analysis.report)}');
+  out.writeln('- 리포트: ${markdownCode(analysis.report)}');
   final source = design.sourceUrl;
   final frame = details?.frameName;
   final designParts = [
     if (source != null)
-      '[${_text(design.label)}](<$source>)'
+      '[${markdownText(design.label)}](<$source>)'
     else
-      _text(design.label),
+      markdownText(design.label),
     if (frame != null)
-      '프레임 ${_text(frame)}${details?.frameId == null ? '' : ' (${_text(details!.frameId!)})'}',
-    '원본 ${_code(design.reference)}',
+      '프레임 ${markdownText(frame)}${details?.frameId == null ? '' : ' (${markdownText(details!.frameId!)})'}',
+    '원본 ${markdownCode(design.reference)}',
   ];
   out.writeln('- 디자인: ${designParts.join(' · ')}');
-  if (image.path.isNotEmpty) out.writeln('- 캡처: ${_code(image.path)}');
+  if (image.path.isNotEmpty) out.writeln('- 캡처: ${markdownCode(image.path)}');
   if (details == null) {
     out.writeln('- 분석 리포트 파일이 없어 지적 사항을 읽지 못했습니다.');
     return;
@@ -216,7 +217,7 @@ void _variant(StringBuffer out, _Entry entry) {
       final issue = finding.knownIssue;
       out.writeln(
         '- [${finding.severityLabel}] ${finding.categoryLabel} '
-        '${_text(finding.element)} — ${_text(finding.knownReason!)}'
+        '${markdownText(finding.element)} — ${markdownText(finding.knownReason!)}'
         '${issue == null ? '' : ' ([추적 이슈](<$issue>))'}',
       );
     }
@@ -232,7 +233,7 @@ void _variant(StringBuffer out, _Entry entry) {
       )
       ..writeln();
     for (final region in unexplained.take(_regionLimit)) {
-      out.writeln('- ${_code(region.id)} ${_text(region.label)}');
+      out.writeln('- ${markdownCode(region.id)} ${markdownText(region.label)}');
     }
   }
   if (details.warnings.isNotEmpty || details.toleranceChanged.isNotEmpty) {
@@ -241,11 +242,11 @@ void _variant(StringBuffer out, _Entry entry) {
       ..writeln('### 비교 경고')
       ..writeln();
     for (final warning in details.warnings) {
-      out.writeln('- ${_text(warning)}');
+      out.writeln('- ${markdownText(warning)}');
     }
     if (details.toleranceChanged.isNotEmpty) {
       out.writeln(
-        '- 기본값과 다른 허용 오차: ${details.toleranceChanged.map(_code).join(', ')}',
+        '- 기본값과 다른 허용 오차: ${details.toleranceChanged.map(markdownCode).join(', ')}',
       );
     }
   }
@@ -254,62 +255,45 @@ void _variant(StringBuffer out, _Entry entry) {
 void _finding(StringBuffer out, GalleryDesignFinding finding, int number) {
   out.writeln(
     '$number. **[${finding.severityLabel}] ${finding.categoryLabel}** '
-    '${_text(finding.element)} — ${_text(finding.message)}',
+    '${markdownText(finding.element)} — ${markdownText(finding.message)}',
   );
   if (finding.diffs.isNotEmpty) {
     out.writeln(
       '   - 차이 (디자인 → 구현): '
-      '${finding.diffs.map((diff) => _code(diff.text)).join(' · ')}',
+      '${finding.diffs.map((diff) => markdownCode(diff.text)).join(' · ')}',
     );
   }
   if (finding.designLabel case final label?) {
-    out.writeln('   - 디자인: ${_text(label)}');
+    out.writeln('   - 디자인: ${markdownText(label)}');
   }
   if (finding.widgetLabel case final label?) {
     final source = finding.widgetSource;
     out.writeln(
-      '   - 구현: ${_text(label)}${source == null ? '' : ' — ${_code(source)}'}',
+      '   - 구현: ${markdownText(label)}${source == null ? '' : ' — ${markdownCode(source)}'}',
     );
   }
   if (finding.widgetPath case final path?) {
-    out.writeln('   - 위젯 경로: ${_text(path)}');
+    out.writeln('   - 위젯 경로: ${markdownText(path)}');
   }
   if (finding.componentLabel case final label?) {
     final source = finding.componentSource;
     out.writeln(
-      '   - 컴포넌트: ${_text(label)}'
-      '${source == null ? '' : ' — ${_code(source)}'}',
+      '   - 컴포넌트: ${markdownText(label)}'
+      '${source == null ? '' : ' — ${markdownCode(source)}'}',
     );
   }
   if (finding.widgetLabel == null &&
       finding.componentLabel == null &&
       finding.where != null) {
-    out.writeln('   - 위치: ${_code(finding.where!)}');
+    out.writeln('   - 위치: ${markdownCode(finding.where!)}');
   }
   if (finding.ownerLabel case final owner?) {
-    out.writeln('   - 고칠 곳: ${_text(owner)}');
+    out.writeln('   - 고칠 곳: ${markdownText(owner)}');
   }
   if (finding.hint case final hint?) {
-    out.writeln('   - 고칠 방향: ${_text(hint)}');
+    out.writeln('   - 고칠 방향: ${markdownText(hint)}');
   }
 }
 
 String _title(GalleryScenario scenario, GalleryImage image) =>
     '${scenario.suite} / ${scenario.name} · ${image.label}';
-
-/// Plain text safe inside Markdown prose and lists. Underscores stay as they
-/// are: CommonMark never opens emphasis inside a word such as `coui_flutter`,
-/// and every line starts with a list marker, so `#` cannot start a heading.
-String _text(String value) => value
-    .replaceAll(RegExp(r'[\r\n]+'), ' ')
-    .replaceAll(r'\', r'\\')
-    .replaceAllMapped(RegExp(r'[`*\[\]|]'), (match) => '\\${match[0]}')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
-
-/// An inline code span that survives backticks in [value].
-String _code(String value) {
-  final text = value.replaceAll(RegExp(r'[\r\n]+'), ' ');
-  if (!text.contains('`')) return '`$text`';
-  return '`` $text ``';
-}
