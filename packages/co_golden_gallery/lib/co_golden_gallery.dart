@@ -17,3 +17,6 @@ export 'src/favicon.dart';
 export 'src/html.dart';
 export 'src/model.dart';
 export 'src/scanner.dart';
+export 'src/version_comparer.dart';
+export 'src/version_comparison.dart';
+export 'src/version_report.dart';

@@ -32,10 +32,13 @@ class GalleryApp extends StatefulComponent {
 class _GalleryAppState extends State<GalleryApp> {
   late final GalleryCubit _gallery = GalleryCubit(
     theme: component.initialTheme,
+    baseline: component.data.catalog.baselines.firstOrNull?.label,
   );
   final _viewer = ViewerCubit();
   late final void Function() _unsubscribe;
   int? _opener;
+  // Kept while stepping, also past captures that lack this comparison.
+  String? _target;
 
   @override
   void initState() {
@@ -57,16 +60,24 @@ class _GalleryAppState extends State<GalleryApp> {
   }
 
   void _show(int index) {
-    final design = component.data.previews[index]['design'] as JsonObject?;
-    _viewer.open(index, switch (design?['status']) {
+    final item = component.data.previews[index];
+    final design = item['design'] as JsonObject?;
+    // Without a design, the selected version is the only thing to compare.
+    final target =
+        _target ?? (design == null ? _gallery.stateValue.baseline : null);
+    final version = viewerVersion(item, target);
+    final compared = target == null ? design : version;
+    _viewer.open(index, switch (compared?['status']) {
       null => CompareMode.render,
       'sizeMismatch' => CompareMode.split,
       _ => CompareMode.overlay,
-    });
+    }, target: version == null ? null : target);
   }
 
   void _open(int index) {
     _opener = index;
+    final filters = _gallery.stateValue;
+    _target = filters.changedOnly ? filters.baseline : null;
     _show(index);
     component.focus?.call('viewer-close');
   }
@@ -106,6 +117,10 @@ class _GalleryAppState extends State<GalleryApp> {
             cubit: _viewer,
             previews: component.data.previews,
             onClose: _close,
+            onTarget: (target) {
+              _target = target;
+              if (_viewer.stateValue.index case final index?) _show(index);
+            },
             onStep: (delta) {
               final previews = view.visiblePreviews;
               if (previews.isEmpty) return;

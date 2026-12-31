@@ -13,17 +13,21 @@ typedef GalleryFilters = ({
   Map<GalleryAxis, String> axes,
   bool failedOnly,
   bool designOnly,
+  bool changedOnly,
+  String? baseline,
   CoreThemeMode theme,
 });
 
 class GalleryCubit extends CubitSignal<GalleryFilters> {
-  GalleryCubit({CoreThemeMode theme = CoreThemeMode.dark})
+  GalleryCubit({CoreThemeMode theme = CoreThemeMode.dark, String? baseline})
     : super(
         initialState: (
           query: '',
           axes: const {},
           failedOnly: false,
           designOnly: false,
+          changedOnly: false,
+          baseline: baseline,
           theme: theme,
         ),
       );
@@ -34,6 +38,8 @@ class GalleryCubit extends CubitSignal<GalleryFilters> {
     String? value,
     bool? failedOnly,
     bool? designOnly,
+    bool? changedOnly,
+    String? baseline,
     CoreThemeMode? theme,
   }) {
     final state = stateValue;
@@ -42,6 +48,8 @@ class GalleryCubit extends CubitSignal<GalleryFilters> {
       axes: axis == null ? state.axes : {...state.axes, axis: value ?? ''},
       failedOnly: failedOnly ?? state.failedOnly,
       designOnly: designOnly ?? state.designOnly,
+      changedOnly: changedOnly ?? state.changedOnly,
+      baseline: baseline ?? state.baseline,
       theme: theme ?? state.theme,
     ));
   }
@@ -72,6 +80,8 @@ bool matchesStatus(
   bool includeDesign = true,
 }) =>
     (!filters.failedOnly || image.status == GalleryStatus.failed) &&
+    (!filters.changedOnly ||
+        (image.versions[filters.baseline]?.hasChange ?? false)) &&
     (!includeDesign ||
         !filters.designOnly ||
         image.designComparison?.hasDifference == true);

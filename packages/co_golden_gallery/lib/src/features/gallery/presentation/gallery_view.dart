@@ -4,6 +4,7 @@
 import 'package:coui_web/coui_web.dart';
 
 import '../../../model.dart';
+import '../../../version_comparison.dart';
 import '../application/gallery_cubit.dart';
 import '../data/gallery_page_data.dart';
 
@@ -24,7 +25,30 @@ class GalleryView extends StatefulComponent {
   final void Function(CoreThemeMode) onTheme;
 
   GalleryCatalog get catalog => data.catalog;
-  late final _layoutFilters = (filters.query, filters.axes, filters.failedOnly);
+  late final _layoutFilters = (
+    filters.query,
+    filters.axes,
+    filters.failedOnly,
+    filters.changedOnly,
+    filters.baseline,
+  );
+  late final _baseline = catalog.baselines
+      .where((baseline) => baseline.label == filters.baseline)
+      .firstOrNull;
+
+  /// Variants only the selected version has. They are not captures of this
+  /// run, so the capture and design filters hide them.
+  late final _removed = <(GalleryScenario, List<GalleryImage>)>[
+    if (!filters.failedOnly)
+      for (final scenario in _baseline?.removed ?? const <GalleryScenario>[])
+        if (matchesScenario(filters, scenario))
+          if ([
+                for (final image in scenario.images)
+                  if (matchesVariant(filters, image)) image,
+              ]
+              case final images when images.isNotEmpty)
+            (scenario, images),
+  ];
   late final _scenarios = [
     for (final scenario in catalog.scenarios)
       if (matchesScenario(filters, scenario) && scenario.images.any(_inLayout))
@@ -61,6 +85,9 @@ class GalleryView extends StatefulComponent {
               : scenario.images)
         if (data.imageIndices[image] case final index? when _isVisible(image))
           index,
+    if (!filters.designOnly)
+      for (final (_, images) in _removed)
+        for (final image in images) ?data.imageIndices[image],
   ];
 
   List<GalleryScenario> get _plain => [
@@ -100,8 +127,23 @@ class GalleryView extends StatefulComponent {
           ),
           if (catalog.designComparisonCount > 0)
             _stat(catalog.designDifferenceCount, '디자인 차이'),
+          if (_baseline case final baseline?)
+            _stat(
+              catalog.versionChangeCount(baseline),
+              '${baseline.label} 이후 변경',
+            ),
         ]),
         _e('dl', classes: 'meta', [
+          if (catalog.baselines.isNotEmpty)
+            _e('div', [
+              _e('dt', [_t('버전')]),
+              _e('dd', [
+                _t(
+                  '${catalog.baselines.map((baseline) => baseline.label).join(', ')} → '
+                  '${data.currentVersion ?? '현재'}',
+                ),
+              ]),
+            ]),
           for (final (label, value) in data.metadata)
             _e('div', [
               _e('dt', [_t(label)]),
@@ -201,6 +243,31 @@ class GalleryView extends StatefulComponent {
           checked: filters.designOnly,
           onChanged: (value) => cubit.update(designOnly: value),
         ),
+        if (catalog.baselines.isNotEmpty) ...[
+          Select<String>(
+            id: 'f-baseline',
+            classes: 'gallery-select',
+            label: '비교 버전',
+            value: filters.baseline!,
+            size: CoreSelectSize.sm,
+            variant: CoreSelectVariant.filled,
+            items: [
+              for (final baseline in catalog.baselines)
+                CoreSelectItem(value: baseline.label, label: baseline.label),
+            ],
+            onChanged: (value) => cubit.update(baseline: value),
+          ),
+          Checkbox(
+            id: 'f-changed',
+            size: CoreComponentSize.sm,
+            label: '버전 변경만',
+            checkboxStyle: const CoreCheckboxStyle(
+              boxBorderColor: CoreColor.token(CoreColors.outline),
+            ),
+            checked: filters.changedOnly,
+            onChanged: (value) => cubit.update(changedOnly: value),
+          ),
+        ],
         _e(
           'output',
           id: 'visible',
@@ -323,6 +390,45 @@ class GalleryView extends StatefulComponent {
           ]),
           for (final scenario in _plain)
             _scenario(scenario, _plainHeading(scenario)),
+        ],
+      ),
+    if (_removed.isNotEmpty)
+      _e(
+        'section',
+        id: 'removed',
+        classes: 'suite removed',
+        key: const ValueKey('removed'),
+        attributes: const {'data-design-match': 'false'},
+        [
+          _e('h2', classes: 'suite-title', [_t('${filters.baseline}에만 있는 화면')]),
+          _e('p', classes: 'suite-note', [
+            _t('현재 버전에서 캡처되지 않은 화면입니다. 이미지 수에는 포함하지 않습니다.'),
+          ]),
+          for (final (scenario, images) in _removed)
+            _e(
+              'section',
+              id: 'removed--${scenario.anchor}',
+              classes: 'scenario',
+              key: ValueKey('removed--${scenario.anchor}'),
+              attributes: const {'data-design-match': 'false'},
+              [
+                _e('div', classes: 'scenario-content', [
+                  _e('h3', [_t(_plainHeading(scenario))]),
+                  _e('div', classes: 'cards', [
+                    for (final image in images)
+                      _e(
+                        'figure',
+                        classes: 'card',
+                        attributes: _imageAttributes(image, null),
+                        [
+                          _shot(scenario, image),
+                          _e('figcaption', [_t(image.label)]),
+                        ],
+                      ),
+                  ]),
+                ]),
+              ],
+            ),
         ],
       ),
     EmptyState.compact(
@@ -489,7 +595,7 @@ class GalleryView extends StatefulComponent {
                             matchesStatus(filters, image, includeDesign: false)
                             ? null
                             : 'muted',
-                        attributes: _imageAttributes(image),
+                        attributes: _imageAttributes(image, filters.baseline),
                         [_shot(scenario, image)],
                       ),
                     )
@@ -504,10 +610,15 @@ class GalleryView extends StatefulComponent {
 
   Component _cards(GalleryScenario scenario) => _e('div', classes: 'cards', [
     for (final image in scenario.images.where(_inLayout))
-      _e('figure', classes: 'card', attributes: _imageAttributes(image), [
-        _shot(scenario, image),
-        _e('figcaption', [_t(image.name)]),
-      ]),
+      _e(
+        'figure',
+        classes: 'card',
+        attributes: _imageAttributes(image, filters.baseline),
+        [
+          _shot(scenario, image),
+          _e('figcaption', [_t(image.name)]),
+        ],
+      ),
   ]);
 
   Component _shot(GalleryScenario scenario, GalleryImage image) {
@@ -526,6 +637,23 @@ class GalleryView extends StatefulComponent {
           classes: 'design-flag',
           attributes: {'data-design-status': design.designStatus},
           child: _t(design.flag),
+        ),
+      if (image.versions[filters.baseline] case final version?
+          when version.hasChange)
+        Badge(
+          variant: CoreBadgeVariant.outlined,
+          tone: version.designTrend == GalleryDesignTrend.regressed
+              ? CoreBadgeTone.destructive
+              : CoreBadgeTone.warning,
+          classes: 'version-flag',
+          attributes: {'data-version-status': version.status.name},
+          child: _t(switch (version.designTrend) {
+            GalleryDesignTrend.regressed || GalleryDesignTrend.resolved =>
+              '버전 ${version.summary} · ${version.designTrend!.label}',
+            _ when version.status == GalleryVersionStatus.unchanged =>
+              '디자인 원본 변경',
+            _ => '버전 ${version.summary}',
+          }),
         ),
       if (failed)
         Badge(
@@ -614,7 +742,9 @@ class _GalleryViewState extends State<GalleryView> {
     id: 'gallery-page',
     attributes: {
       'data-design-only': '${component.filters.designOnly}',
-      'data-empty': '${component._visibleCount == 0}',
+      'data-versions': '${component.catalog.baselines.isNotEmpty}',
+      'data-empty':
+          '${component._visibleCount == 0 && (component.filters.designOnly || component._removed.isEmpty)}',
     },
     [component._header(), component._toolbar(), _layout],
   );
@@ -660,11 +790,12 @@ String _plainHeading(GalleryScenario scenario) =>
 bool _hasDesignDifference(GalleryImage image) =>
     image.designComparison?.hasDifference ?? false;
 
-Map<String, String> _imageAttributes(GalleryImage image) => {
+Map<String, String> _imageAttributes(GalleryImage image, String? baseline) => {
   'data-device': image.device ?? '',
   'data-variant-theme': image.theme ?? '',
   'data-locale': image.locale ?? '',
   'data-status': image.status.name,
+  'data-version-status': ?image.versions[baseline]?.status.name,
   'data-design-status': image.designComparison?.designStatus ?? '',
   'data-design-match': '${_hasDesignDifference(image)}',
 };

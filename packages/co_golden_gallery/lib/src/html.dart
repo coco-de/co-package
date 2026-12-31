@@ -24,6 +24,7 @@ final class GalleryPageOptions {
     this.metadata = const [],
     this.links = const [],
     this.plainTitle = '축 없는 이미지',
+    this.currentVersion,
     DateTime? generatedAt,
   }) : generatedAt = (generatedAt ?? DateTime.now()).toUtc() {
     if (!isGalleryColor(brandColor)) {
@@ -52,6 +53,9 @@ final class GalleryPageOptions {
   /// Heading of the section that holds images without device, theme, or
   /// locale, such as regression baselines.
   final String plainTitle;
+
+  /// Name of the captured version, shown next to the compared versions.
+  final String? currentVersion;
 }
 
 /// Whether [value] is a `#RRGGBB` color.
@@ -90,7 +94,24 @@ Future<String> renderGalleryHtml(
         'errors': image.errors,
         if (image.designComparison case final design?)
           'design': designJson(design, imageUrl),
+        if (image.versions.isNotEmpty)
+          'versions': versionsJson(image, imageUrl),
       });
+    }
+  }
+  for (final baseline in catalog.baselines) {
+    for (final scenario in baseline.removed) {
+      for (final image in scenario.images) {
+        if (image.path.isEmpty) continue;
+        imageIndices[image] = lightbox.length;
+        lightbox.add({
+          'src': imageUrl(image),
+          'title': '${scenario.suite} / ${scenario.name}',
+          'label': '${image.label} · ${baseline.label}에만 있음',
+          'status': image.status.name,
+          'errors': const <String>[],
+        });
+      }
     }
   }
 
@@ -99,6 +120,7 @@ Future<String> renderGalleryHtml(
     catalog: catalog,
     title: options.title,
     plainTitle: options.plainTitle,
+    currentVersion: options.currentVersion,
     metadata: options.metadata,
     links: options.links,
     generatedAt: options.generatedAt,
@@ -251,6 +273,8 @@ h1 { font-size: clamp(30px, 4vw, 54px); line-height: 1.15; font-weight: 650; let
 .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr);
   gap: 40px; padding-block: 36px 100px; }
 .toc { position: sticky; top: 94px; align-self: start; max-height: calc(100vh - 118px); overflow: auto; }
+/* The version filters add a second toolbar row. */
+[data-versions="true"] .toc { top: 170px; max-height: calc(100vh - 194px); }
 .toc h2 { margin: 20px 0 6px; color: var(--brand); font: 500 11px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
   letter-spacing: .08em; text-transform: uppercase; }
 .toc ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
@@ -305,7 +329,7 @@ button.shot { height: auto; }
 #viewer-errors { margin: 0; padding-inline-start: 20px; color: var(--fail); font-size: 12px; }
 .viewer-body { padding-block: 12px; display: grid; place-items: center; }
 .viewer-body img { max-width: 100%; height: auto; }
-.design-flag { background: var(--surface); }
+.design-flag, .version-flag { background: var(--surface); }
 .compare-tools { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; padding-block-end: 12px; border-bottom: 1px solid var(--line); }
 .compare-tools .gallery-select { width: 172px; max-width: 100%; }
 #opacity-control { display: grid; grid-template-columns: 132px 4ch; align-items: center; }
@@ -313,6 +337,7 @@ button.shot { height: auto; }
 #compare-opacity { touch-action: none; }
 #compare-opacity:focus-visible { outline: 2px solid var(--brand); }
 #compare-summary { font-size: 12px; color: var(--secondary); flex: 1 1 260px; }
+#compare-note { flex-basis: 100%; font-size: 12px; color: var(--secondary); }
 #compare-summary[data-status="sizeMismatch"] { color: var(--fail); }
 #compare-stage { display: grid; width: 100%; align-items: start; justify-items: center; }
 #compare-stage > figure { min-width: 0; width: 100%; }
@@ -375,7 +400,7 @@ button.region code { font: 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; c
 .analysis-regions li.mask, .analysis-warnings li, .muted-note { color: var(--muted); }
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .toc { position: static; max-height: none; }
+  .toc, [data-versions="true"] .toc { position: static; max-height: none; }
   .shot img { height: 180px; }
   .viewer-body.has-analysis { grid-template-columns: minmax(0, 1fr); }
   .viewer-body.has-analysis #compare-stage { position: static; }

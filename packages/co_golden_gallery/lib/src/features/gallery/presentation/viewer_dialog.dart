@@ -5,6 +5,7 @@ import 'package:coui_web/coui_web.dart';
 import 'package:universal_web/web.dart' as web;
 
 import '../../../design_analysis.dart';
+import '../../../version_comparison.dart';
 import '../application/viewer_cubit.dart';
 import '../data/gallery_page_data.dart';
 import 'viewer_marks.dart';
@@ -15,6 +16,7 @@ class ViewerDialog extends StatefulComponent {
     required this.previews,
     required this.onClose,
     required this.onStep,
+    this.onTarget,
     super.key,
   });
 
@@ -22,6 +24,9 @@ class ViewerDialog extends StatefulComponent {
   final List<JsonObject> previews;
   final void Function() onClose;
   final void Function(int) onStep;
+
+  /// Compares with a version label, or with the design for null.
+  final void Function(String?)? onTarget;
 
   @override
   State<ViewerDialog> createState() => _ViewerDialogState();
@@ -135,7 +140,14 @@ class _ViewerDialogState extends State<ViewerDialog> {
   ], classes: 'viewer-actions');
 
   Component _content(JsonObject item, ViewerState state) {
-    final design = item['design'] as JsonObject?;
+    final reference = item['design'] as JsonObject?;
+    final version = viewerVersion(item, state.target);
+    // A new variant, for example, has a version entry but no earlier image.
+    final design = version == null
+        ? reference
+        : version['reference'] == null
+        ? null
+        : version;
     final analysis = design?['analysis'] as JsonObject?;
     final errors = (item['errors'] as List<Object?>).cast<String>();
     return Component.fragment([
@@ -143,7 +155,8 @@ class _ViewerDialogState extends State<ViewerDialog> {
         _el('ul', [
           for (final error in errors) _el('li', [Text(error)]),
         ], id: 'viewer-errors'),
-      if (design != null) _compareTools(design, analysis, state),
+      if (reference != null || version != null)
+        _compareTools(item, design, version, analysis, state),
       _el(
         'div',
         [
@@ -162,39 +175,64 @@ class _ViewerDialogState extends State<ViewerDialog> {
   }
 
   Component _compareTools(
-    JsonObject design,
+    JsonObject item,
+    JsonObject? design,
+    JsonObject? version,
     JsonObject? analysis,
     ViewerState state,
   ) {
-    final sizeMismatch = design['status'] == 'sizeMismatch';
+    final sizeMismatch = design?['status'] == 'sizeMismatch';
+    final versions = item['versions'] as JsonObject? ?? const {};
     return _el(
       'div',
       [
-        Select<CompareMode>(
-          id: 'compare-mode',
-          classes: 'gallery-select',
-          size: CoreSelectSize.sm,
-          label: '디자인 비교 모드',
-          value: state.mode,
-          onChanged: (value) {
-            component.cubit.compare(value);
-          },
-          items: [
-            for (final mode in CompareMode.values)
-              CoreSelectItem(
-                value: mode,
-                label: mode == CompareMode.reference
-                    ? '${design['label']} 원본'
-                    : mode.label,
-                enabled: switch (mode) {
-                  CompareMode.overlay => !sizeMismatch,
-                  CompareMode.diff => !sizeMismatch && design['diff'] != null,
-                  CompareMode.tolerant => analysis?['diff'] != null,
-                  _ => true,
-                },
-              ),
-          ],
-        ),
+        if (versions.isNotEmpty)
+          Select<String>(
+            id: 'compare-target',
+            classes: 'gallery-select',
+            size: CoreSelectSize.sm,
+            label: '비교 대상',
+            value: version == null ? '' : state.target!,
+            onChanged: (value) =>
+                component.onTarget?.call(value.isEmpty ? null : value),
+            items: [
+              if (item['design'] case final JsonObject reference)
+                CoreSelectItem(
+                  value: '',
+                  label: viewerReferenceTitle(reference),
+                ),
+              for (final label in versions.keys)
+                CoreSelectItem(value: label, label: '이전 버전 · $label'),
+            ],
+          ),
+        if (design != null)
+          Select<CompareMode>(
+            id: 'compare-mode',
+            classes: 'gallery-select',
+            size: CoreSelectSize.sm,
+            label: version == null ? '디자인 비교 모드' : '버전 비교 모드',
+            value: state.mode,
+            onChanged: (value) {
+              component.cubit.compare(value);
+            },
+            items: [
+              for (final mode in CompareMode.values)
+                CoreSelectItem(
+                  value: mode,
+                  label: mode == CompareMode.reference
+                      ? viewerReferenceTitle(design)
+                      : mode == CompareMode.render && version != null
+                      ? '현재 버전'
+                      : mode.label,
+                  enabled: switch (mode) {
+                    CompareMode.overlay => !sizeMismatch,
+                    CompareMode.diff => !sizeMismatch && design['diff'] != null,
+                    CompareMode.tolerant => analysis?['diff'] != null,
+                    _ => true,
+                  },
+                ),
+            ],
+          ),
         if (state.mode == CompareMode.overlay)
           _el(
             'div',
@@ -216,21 +254,34 @@ class _ViewerDialogState extends State<ViewerDialog> {
             id: 'opacity-control',
             attributes: const {'role': 'group', 'aria-label': '구현 화면 투명도'},
           ),
-        _el(
-          'p',
-          [
-            Text(
-              '${analysis == null ? '' : '정확한 픽셀: '}${design['summary']} · '
-              '원본 ${design['referenceWidth']}×${design['referenceHeight']} / '
-              '구현 ${design['renderWidth']}×${design['renderHeight']}'
-              '${sizeMismatch ? ' · 크기가 달라 겹치기·픽셀 비교 불가 (자동 크기 조정 없음)' : ''}',
-            ),
-          ],
-          id: 'compare-summary',
-          attributes: {'data-status': design['status'] as String},
-        ),
-        if (design['sourceUrl'] case final String url)
+        if (design != null)
+          _el(
+            'p',
+            [
+              Text(
+                '${analysis == null ? '' : '정확한 픽셀: '}${design['summary']} · '
+                '${version == null ? '원본' : '이전'} '
+                '${design['referenceWidth']}×${design['referenceHeight']} / '
+                '${version == null ? '구현' : '현재'} '
+                '${design['renderWidth']}×${design['renderHeight']}'
+                '${sizeMismatch ? ' · 크기가 달라 겹치기·픽셀 비교 불가 (자동 크기 조정 없음)' : ''}',
+              ),
+            ],
+            id: 'compare-summary',
+            attributes: {'data-status': design['status'] as String},
+          ),
+        if (design?['sourceUrl'] case final String url)
           _link(url, '디자인 원본 열기', id: 'compare-source'),
+        if (version != null)
+          if ([
+                // The summary line above already covers comparable images.
+                if (design == null) '${state.target} 대비 ${version['summary']}',
+                if (version['designTrend'] case final String trend)
+                  GalleryDesignTrend.values.byName(trend).label,
+                if (version['designReferenceChanged'] == true) '디자인 원본도 변경됨',
+              ]
+              case final notes when notes.isNotEmpty)
+            _el('p', [Text(notes.join(' · '))], id: 'compare-note'),
       ],
       id: 'compare-tools',
       classes: 'compare-tools',
@@ -437,6 +488,11 @@ class _ViewerDialogState extends State<ViewerDialog> {
     });
   }
 }
+
+/// The comparison of a preview with version [label], if it has one.
+JsonObject? viewerVersion(JsonObject item, String? label) => label == null
+    ? null
+    : (item['versions'] as JsonObject?)?[label] as JsonObject?;
 
 const _dialogStyle = CoreDialogStyle(
   panelMaxWidth: 1200,

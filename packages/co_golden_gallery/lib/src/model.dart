@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'design_comparison.dart';
+import 'version_comparison.dart';
 
 /// Outcome of one image, as far as the gallery knows it.
 enum GalleryStatus {
@@ -32,6 +33,7 @@ final class GalleryImage {
     this.width,
     this.height,
     this.designComparison,
+    this.versions = const {},
   });
 
   /// File name without extension, for example `phone__dark__en`.
@@ -72,6 +74,28 @@ final class GalleryImage {
 
   /// Design reference and exact-pixel result for this variant, when supplied.
   final GalleryDesignComparison? designComparison;
+
+  /// Comparison with each earlier version, keyed by its label.
+  final Map<String, GalleryVersionComparison> versions;
+
+  /// This image with [versions] attached.
+  GalleryImage withVersions(Map<String, GalleryVersionComparison> versions) =>
+      GalleryImage(
+        name: name,
+        path: path,
+        device: device,
+        theme: theme,
+        locale: locale,
+        textScale: textScale,
+        platform: platform,
+        status: status,
+        overflowCount: overflowCount,
+        errors: errors,
+        width: width,
+        height: height,
+        designComparison: designComparison,
+        versions: versions,
+      );
 
   /// Column key of the matrix grid: theme, locale, and text scale.
   String get columnKey => [
@@ -150,6 +174,16 @@ final class GalleryScenario {
   /// Axis order declared by the coverage, when the manifest carries it.
   final GalleryAxes? axes;
 
+  /// This scenario with other [images].
+  GalleryScenario withImages(List<GalleryImage> images) => GalleryScenario(
+    suite: suite,
+    name: name,
+    description: description,
+    fromManifest: fromManifest,
+    axes: axes,
+    images: images,
+  );
+
   /// Number of images whose manifest status is failed.
   int get failedCount =>
       images.where((image) => image.status == GalleryStatus.failed).length;
@@ -162,10 +196,34 @@ final class GalleryScenario {
 @immutable
 final class GalleryCatalog {
   /// Creates a catalog. Scenarios are expected in display order.
-  const GalleryCatalog(this.scenarios);
+  const GalleryCatalog(this.scenarios, {this.baselines = const []});
 
   /// Scenarios grouped by suite, in display order.
   final List<GalleryScenario> scenarios;
+
+  /// Earlier versions the images were compared with, in the given order.
+  final List<GalleryBaseline> baselines;
+
+  /// Variant counts of the comparison with [baseline], by status.
+  Map<GalleryVersionStatus, int> versionCounts(GalleryBaseline baseline) {
+    final counts = {
+      for (final status in GalleryVersionStatus.values) status: 0,
+    };
+    for (final image in scenarios.expand((s) => s.images)) {
+      final status = image.versions[baseline.label]?.status;
+      if (status != null) counts[status] = counts[status]! + 1;
+    }
+    counts[GalleryVersionStatus.removed] = baseline.removedCount;
+    return counts;
+  }
+
+  /// Variants that need a look against [baseline], removed ones included.
+  int versionChangeCount(GalleryBaseline baseline) =>
+      baseline.removedCount +
+      scenarios
+          .expand((s) => s.images)
+          .where((image) => image.versions[baseline.label]?.hasChange ?? false)
+          .length;
 
   /// Number of images.
   int get imageCount =>

@@ -10,6 +10,8 @@ import 'favicon.dart';
 import 'html.dart';
 import 'model.dart';
 import 'scanner.dart';
+import 'version_comparer.dart';
+import 'version_report.dart';
 
 /// Exit code for invalid arguments.
 const int galleryUsageError = 64;
@@ -24,6 +26,20 @@ ArgParser _parser() => ArgParser()
     abbr: 'i',
     valueHelp: 'dir',
     help: 'Source root with runs/ manifests and an images/ tree. Repeatable.',
+  )
+  ..addMultiOption(
+    'baseline',
+    valueHelp: 'version=dir',
+    splitCommas: false,
+    help:
+        'Capture root of an earlier version to compare with, such as '
+        'v1.2.0=build/previous. Repeat for more versions; repeat a version '
+        'to merge several roots.',
+  )
+  ..addOption(
+    'current-version',
+    valueHelp: 'version',
+    help: 'Name of the captured version in the version comparison.',
   )
   ..addOption(
     'output',
@@ -88,6 +104,13 @@ ArgParser _parser() => ArgParser()
         'Write a Markdown report of the design findings, for AI agents and '
         'pull request comments.',
   )
+  ..addOption(
+    'version-report',
+    valueHelp: 'file',
+    help:
+        'Write a Markdown report of what changed since each --baseline, for '
+        'AI agents, pull request comments, and release notes.',
+  )
   ..addFlag(
     'allow-missing',
     negatable: false,
@@ -129,6 +152,7 @@ Future<int> runGalleryCli(
   final brandColor = args.option('brand-color')!;
   final List<(String, String)> metadata;
   final List<(String, String)> links;
+  final baselineRoots = <String, List<Directory>>{};
   try {
     if (inputs.isEmpty) {
       throw const FormatException('Pass at least one --input directory.');
@@ -148,6 +172,18 @@ Future<int> runGalleryCli(
     }
     metadata = _pairs(args.multiOption('meta'), 'meta');
     links = _pairs(args.multiOption('link'), 'link');
+    for (final (label, directory) in _pairs(
+      args.multiOption('baseline'),
+      'baseline',
+    )) {
+      if (label.trim().isEmpty || directory.isEmpty) {
+        throw const FormatException('--baseline expects version=dir.');
+      }
+      (baselineRoots[label.trim()] ??= []).add(Directory(directory));
+    }
+    if (args.option('version-report') != null && baselineRoots.isEmpty) {
+      throw const FormatException('--version-report needs a --baseline.');
+    }
     for (final (label, url) in links) {
       if (!_isHttpUrl(url) && !_isReportPath(url)) {
         throw FormatException(
@@ -160,7 +196,7 @@ Future<int> runGalleryCli(
     return galleryUsageError;
   }
 
-  final GalleryScan scan;
+  GalleryScan scan;
   try {
     scan = scanGallerySources([for (final input in inputs) Directory(input)]);
   } on GallerySourceException catch (error) {
@@ -173,6 +209,33 @@ Future<int> runGalleryCli(
       'missing:\n${scan.missingImages.map((path) => '  $path').join('\n')}',
     );
     return galleryDataError;
+  }
+  final output = Directory(args.option('output')!);
+  var versionFiles = const <String, String>{};
+  if (baselineRoots.isNotEmpty) {
+    final reserved = [
+      for (final path in scan.files.keys)
+        if (p.posix.split(path).first.toLowerCase() == galleryVersionsDirectory)
+          path,
+    ];
+    if (reserved.isNotEmpty) {
+      err.writeln(
+        '$galleryVersionsDirectory/ is reserved for version comparisons:\n'
+        '${reserved.map((path) => '  $path').join('\n')}',
+      );
+      return galleryDataError;
+    }
+    try {
+      final versions = compareGalleryVersions(scan, {
+        for (final MapEntry(key: label, value: roots) in baselineRoots.entries)
+          label: scanGallerySources(roots),
+      }, writeDiff: (path, png) => _target(output, path).writeAsBytesSync(png));
+      scan = versions.scan;
+      versionFiles = versions.files;
+    } on GallerySourceException catch (error) {
+      err.writeln('--baseline: ${error.message}');
+      return galleryDataError;
+    }
   }
   if (copyImages) {
     // The favicon files sit next to index.html, where copied images land
@@ -191,20 +254,28 @@ Future<int> runGalleryCli(
     }
   }
 
-  final output = Directory(args.option('output')!);
   output.createSync(recursive: true);
   final base = baseUrl == null
       ? null
       : (baseUrl.endsWith('/') ? baseUrl : '$baseUrl/');
+  final generated = {
+    for (final scenario in scan.catalog.scenarios)
+      for (final image in scenario.images)
+        for (final version in image.versions.values) ?version.diff,
+  };
   String imageUrl(GalleryImage image) {
     final encoded = image.path.split('/').map(Uri.encodeComponent).join('/');
-    if (base != null) {
-      return '$base$encoded';
+    // Difference images and, unless local files are linked in place, earlier
+    // captures sit next to the page: --asset-base-url only covers this run.
+    final previous = versionFiles[image.path];
+    if (previous == null) {
+      if (generated.contains(image.path)) return encoded;
+      if (base != null) return '$base$encoded';
     }
-    if (copyImages) {
+    if (copyImages || base != null) {
       return encoded;
     }
-    final source = scan.files[image.path];
+    final source = previous ?? scan.files[image.path];
     if (source == null) {
       return encoded;
     }
@@ -224,6 +295,7 @@ Future<int> runGalleryCli(
       metadata: metadata,
       links: links,
       plainTitle: args.option('plain-title')!,
+      currentVersion: args.option('current-version'),
     ),
     imageUrl: imageUrl,
   );
@@ -233,12 +305,11 @@ Future<int> runGalleryCli(
     File(p.join(output.path, icon.fileName)).writeAsBytesSync(icon.bytes);
   }
 
-  if (copyImages) {
-    for (final MapEntry(key: path, value: source) in scan.files.entries) {
-      final target = File(p.join(output.path, p.joinAll(path.split('/'))));
-      target.parent.createSync(recursive: true);
-      File(source).copySync(target.path);
-    }
+  for (final MapEntry(key: path, value: source) in {
+    if (copyImages) ...scan.files,
+    if (copyImages || base != null) ...versionFiles,
+  }.entries) {
+    File(source).copySync(_target(output, path).path);
   }
 
   final summaryPath = args.option('summary');
@@ -246,7 +317,8 @@ Future<int> runGalleryCli(
     final summary = File(summaryPath);
     summary.parent.createSync(recursive: true);
     summary.writeAsStringSync(
-      const JsonEncoder.withIndent('  ').convert(_summary(scan)),
+      const JsonEncoder.withIndent('  ')
+          .convert(_summary(scan, args.option('current-version'))),
     );
   }
 
@@ -262,7 +334,26 @@ Future<int> runGalleryCli(
     );
   }
 
+  final versionReportPath = args.option('version-report');
+  if (versionReportPath != null) {
+    File(versionReportPath)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(
+        renderGalleryVersionReport(
+          scan.catalog,
+          title: '${args.option('title')!} — 버전 변경 리포트',
+          currentVersion: args.option('current-version'),
+        ),
+      );
+  }
+
   final catalog = scan.catalog;
+  for (final baseline in catalog.baselines) {
+    out.writeln(
+      'co_golden_gallery: ${catalog.versionChangeCount(baseline)} changed '
+      'since ${baseline.label}',
+    );
+  }
   out.writeln(
     'co_golden_gallery: ${catalog.scenarios.length} scenarios, '
     '${catalog.imageCount} images, ${catalog.failedCount} failed → '
@@ -271,12 +362,21 @@ Future<int> runGalleryCli(
   return 0;
 }
 
-Map<String, Object?> _summary(GalleryScan scan) {
+File _target(Directory output, String path) =>
+    File(p.join(output.path, p.joinAll(path.split('/'))))
+      ..parent.createSync(recursive: true);
+
+Map<String, Object?> _summary(GalleryScan scan, String? currentVersion) {
   final catalog = scan.catalog;
   return {
     'scenarios': catalog.scenarios.length,
     'images': catalog.imageCount,
     'failed': catalog.failedCount,
+    if (catalog.baselines.isNotEmpty)
+      'versionComparisons': galleryVersionSummary(
+        catalog,
+        currentVersion: currentVersion,
+      ),
     'designComparisons': catalog.designComparisonCount,
     'designVerdicts': catalog.designVerdicts,
     'designFindingCounts': catalog.designFindingCounts,
