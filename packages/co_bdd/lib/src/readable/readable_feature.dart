@@ -1,4 +1,4 @@
-/// `.feature` 의 한글 주석을 「시작 · 번호 · ✓」 로 읽기 쉽게 바꾼다.
+/// `.feature` 의 한글 주석을 「시작 · 번호 · ✓」 의 유저저니로 바꾼다.
 library;
 
 import 'package:co_bdd/src/generator/feature_parser.dart';
@@ -38,7 +38,7 @@ final class ReadableLine {
   };
 }
 
-/// 읽기 쉬운 시나리오.
+/// 유저저니 하나 — 시나리오 하나에서 나온다.
 final class ReadableScenario {
   /// [ReadableScenario]를 생성합니다.
   const ReadableScenario({

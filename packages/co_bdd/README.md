@@ -15,7 +15,7 @@ Widget tests and Patrol E2E tests serve different purposes but often test the sa
 
 ```yaml
 dev_dependencies:
-  co_bdd: ^0.3.0
+  co_bdd: ^0.5.0 # use the latest release
   build_runner: ^2.4.0
 ```
 
@@ -222,10 +222,12 @@ design-system widget types, so the same phrase works for CoUI and Material
 controls. They fail when the key has no such declaration or more than one, rather
 than silently picking the first control.
 
-## Readable scenarios (Korean)
+## User journeys (Korean)
 
 Keep the `.feature` file as the only source and give people a shorter document:
-what to start from, numbered actions, and ✓ for what the test checks. Write the
+what to start from, numbered actions, and ✓ for what the test checks. Nothing in
+it looks like Gherkin, so call it a **user journey (유저저니)** in documents and
+design files, and keep "scenario" for the test code. Write the
 Korean sentence as a comment — at the end of each step, and on the line above
 each scenario.
 
@@ -241,8 +243,8 @@ Feature: Checkout # 결제
 ```
 
 ```bash
-dart run co_bdd:readable -o doc/scenarios.md test/src/bdd          # write
-dart run co_bdd:readable -o doc/scenarios.md --check test/src/bdd  # CI
+dart run co_bdd:readable -o doc/journeys.md test/src/bdd          # write
+dart run co_bdd:readable -o doc/journeys.md --check test/src/bdd  # CI
 ```
 
 ```markdown
@@ -275,6 +277,10 @@ tell whether the Korean comment means the same as the English step — review th
 | `--hide <step>` | English step text to leave out at the **end** of a scenario, such as test cleanup. Repeatable. |
 | `--strip <regex>` | Text to remove from comments, such as tracking ids. Repeatable. |
 | `--ending <from=to>` | Extra sentence ending. Repeatable. |
+
+These journeys are paths the tests **verify**, not what customers were seen
+doing. When you build a user journey map from the JSON, add who it is for, the
+stage and the screen order yourself, and keep usage data and interviews apart.
 
 `package:co_bdd/readable.dart` exposes the same conversion as `readFeature`. It
 does not import Flutter.
