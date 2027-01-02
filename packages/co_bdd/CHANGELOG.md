@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/coco-de/co-package/compare/co_bdd-v0.4.0...co_bdd-v0.5.0) (2027-01-02)
+
+
+### 기능
+
+* **co_bdd:** ✨ .feature 의 한글 주석에서 읽기 쉬운 문서를 만든다 ([#193](https://github.com/coco-de/co-package/issues/193)) ([d61da60](https://github.com/coco-de/co-package/commit/d61da60e7072537b1dbe5febed5eb1b8810777a5))
+
 ## [0.4.0](https://github.com/coco-de/co-package/compare/co_bdd-v0.3.0...co_bdd-v0.4.0) (2026-12-03)
 
 
