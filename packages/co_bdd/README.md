@@ -222,6 +222,63 @@ design-system widget types, so the same phrase works for CoUI and Material
 controls. They fail when the key has no such declaration or more than one, rather
 than silently picking the first control.
 
+## Readable scenarios (Korean)
+
+Keep the `.feature` file as the only source and give people a shorter document:
+what to start from, numbered actions, and ✓ for what the test checks. Write the
+Korean sentence as a comment — at the end of each step, and on the line above
+each scenario.
+
+```gherkin
+Feature: Checkout # 결제
+
+  # 결제하지 못하면 다시 해 볼 수 있다
+  Scenario: A failed payment can be tried again
+    Given the cart has one item # 장바구니에 상품이 하나 있다
+    When I press {'pay'} # 사용자가 "결제하기" 을 누르고
+    And the payment fails # 결제가 실패하면
+    Then the page says {'failed'} # 결제하지 못했다고 알려 준다
+```
+
+```bash
+dart run co_bdd:readable -o doc/scenarios.md test/src/bdd          # write
+dart run co_bdd:readable -o doc/scenarios.md --check test/src/bdd  # CI
+```
+
+```markdown
+### 결제하지 못하면 다시 해 볼 수 있다
+
+- 시작: 장바구니에 상품이 하나 있다
+
+1. "결제하기"를 누른다
+2. 결제가 실패한다
+   - ✓ 결제하지 못했다고 알려 준다
+```
+
+| Rule | Before | After |
+|---|---|---|
+| `Given` · `When` · `Then` (`And` / `But` follow the line above) | | 시작 · number · ✓ |
+| Connective endings are closed | 누르면 · 적고 · 열면 | 누른다 · 적는다 · 연다 |
+| The particle after a quote is attached and matched | `"보기" 을` | `"보기"를` |
+| The subject `사용자가` is dropped from actions | 사용자가 누르면 | 누른다 |
+| "~한 뒤" · "~할 때" joins the next action | 서버가 답할 때 + 누르면 | 서버가 답할 때 누른다 |
+
+The conversion never guesses. An action whose ending it does not know, such as
+`누르니까` or `목록이면`, and a missing comment both fail the command, and nothing
+is written. Rephrase the comment or pass `--ending 목록이면=목록이다`. It cannot
+tell whether the Korean comment means the same as the English step — review that.
+
+| Option | Description |
+|---|---|
+| `--format markdown\|json` | JSON carries `kind` (`start` / `action` / `check`), `number` and `text`, for publishing to a design tool or a site. |
+| `--output` · `--check` | Write a file, or fail when that file is out of date. |
+| `--hide <step>` | English step text to leave out at the **end** of a scenario, such as test cleanup. Repeatable. |
+| `--strip <regex>` | Text to remove from comments, such as tracking ids. Repeatable. |
+| `--ending <from=to>` | Extra sentence ending. Repeatable. |
+
+`package:co_bdd/readable.dart` exposes the same conversion as `readFeature`. It
+does not import Flutter.
+
 ## Test helpers
 
 Exported from `package:co_bdd/co_bdd.dart`.
