@@ -6,7 +6,7 @@
   "packages/open_epub_engine": "1.1.0",
   "packages/co_golden": "0.4.2",
   "packages/co_golden_gallery": "0.6.0-beta.5",
-  "packages/co_bdd": "0.4.0",
+  "packages/co_bdd": "0.5.0",
   "packages/co_faker": "0.14.0",
   "packages/co_demo_prefs": "1.0.1",
   "packages/co_demo_world": "0.2.2",
