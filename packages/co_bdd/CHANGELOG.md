@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/coco-de/co-package/compare/co_bdd-v0.5.0...co_bdd-v0.5.1) (2027-01-02)
+
+
+### 문서
+
+* **co_bdd:** 📝 읽기 쉬운 문서의 이름을 유저저니로 바꾼다 ([#195](https://github.com/coco-de/co-package/issues/195)) ([dbdca8f](https://github.com/coco-de/co-package/commit/dbdca8f25c3ba621306afa3131af059c1a0b757d))
+
 ## [0.5.0](https://github.com/coco-de/co-package/compare/co_bdd-v0.4.0...co_bdd-v0.5.0) (2027-01-02)
 
 
